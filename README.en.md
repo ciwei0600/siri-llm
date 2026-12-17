@@ -15,7 +15,16 @@
 
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong></p>
 
-> Author: baby. Currently maintained by [SirilLM/siri-llm](<https://github.com/SirilLM/siri-llm>).
+## Source and changes in this copy
+
+This independent copy preserves the Git history of [SirilLM/siri-llm](https://github.com/SirilLM/siri-llm) at [v1.7.0 · d428f19](https://github.com/SirilLM/siri-llm/tree/d428f19f56bf3b55dd7b9934a83a5f61dbcf7c18). Original author **baby (Yu9191)**. See the [MIT license](LICENSE), [NOTICE](NOTICE) and [third-party license](licenses/NSNanoCat-util.txt).
+
+We added a [security review in Chinese](反思/2026-12-17/gpt/安全审查.md), [SHA-256 checksums](反思/2026-12-17/gpt/SHA256SUMS), maintenance notes and provenance in both READMEs. The source, bundles, five proxy configurations, dependencies and tests are unchanged. No fixes or new release are included.
+
+> [!WARNING]
+> The installation links below and the scripts they load follow the upstream `main` branch. The review covers only the commit above. Keep production keys off the device. The module stores credentials and conversation history locally.
+
+## Upstream documentation
 
 Works with Surge, Loon, Quantumult X, Stash, and Shadowrocket: replace Siri's general Q&A and image generation with your own LLM—no server needed.
 
@@ -28,7 +37,7 @@ Responses, Claude formats, and DeepSeek can enable web search, with source cards
 After installing and enabling MITM, go to iOS Settings → Qwen → Feedback & Complaints, and the browser will open the settings panel directly.
 Models, keys, prompts, and individual toggles can all be changed there. Surge, Loon, and Stash can also set them through module / plugin / override arguments.
 
-## Installation
+## Installation from upstream (tracks main)
 
 Enable MITM and trust the certificate first, then install for your tool.
 

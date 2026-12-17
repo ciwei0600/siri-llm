@@ -15,7 +15,16 @@
 
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 
-> 作者：baby。当前由 [SirilLM/siri-llm](<https://github.com/SirilLM/siri-llm>) 仓库维护。
+## 来源与本仓库改动
+
+本仓库独立维护，保留 [SirilLM/siri-llm](https://github.com/SirilLM/siri-llm) 的 Git 历史。原作者为 **baby（Yu9191）**，基于 [v1.7.0 · d428f19](https://github.com/SirilLM/siri-llm/tree/d428f19f56bf3b55dd7b9934a83a5f61dbcf7c18)。沿用 [MIT 许可证](LICENSE)，保留 [NOTICE](NOTICE) 和[第三方许可](licenses/NSNanoCat-util.txt)。
+
+本次仅补充中英文来源与变更说明、[安全审查报告](反思/2026-12-17/gpt/安全审查.md)、[SHA-256 校验清单](反思/2026-12-17/gpt/SHA256SUMS)及维护说明。源码、生成脚本、五份代理配置、依赖和测试均与上游一致。尚未修复风险或发布新版本。
+
+> [!WARNING]
+> 下方安装链接及模块内的脚本地址均指向上游可变的 `main` 分支。本次审查仅覆盖上述提交。模块会在本地保存密钥和会话，建议避免在手机端填写生产密钥。
+
+## 上游使用说明
 
 Surge、Loon、Quantumult X、Stash、Shadowrocket 通用：把 Siri 的通用问答和画图改成用你自己的大模型，不需要服务器。
 
@@ -28,7 +37,7 @@ Responses、Claude 格式和 DeepSeek 可以打开联网搜索，回答附来源
 装好并开启 MITM 后，打开 iOS 设置 → 千问 → 反馈与申诉，浏览器会直接打开设置面板。
 模型、密钥、提示词和每一项开关都在里面改，Surge、Loon、Stash 也可以在模块 / 插件 / 覆写参数里填。
 
-## 安装
+## 安装（跟随上游 main）
 
 先开启 MITM 并信任证书，再按你用的工具安装。
 
