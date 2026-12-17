@@ -19,7 +19,7 @@ output{font-weight:600}code{overflow-wrap:anywhere}
 <div id="message" role="status">正在读取状态…</div>
 <section><h2>1　连接 OpenAI</h2>
 <p>密钥只存放在服务器。验证时会读取指定模型的信息，不会提交对话。需要该密钥有读取模型的权限。</p>
-<p id="drawing"></p>
+<p id="drawing"></p><small id="recent"></small>
 <label>模型名<input id="model" autocomplete="off" maxlength="100"></label>
 <label>专用 OpenAI API Key<input id="key" type="password" autocomplete="new-password" placeholder="sk-…" spellcheck="false"></label>
 <button id="modelSave">验证并保存</button><button id="disable" class="danger">移除密钥</button></section>
@@ -94,6 +94,10 @@ async function send(action){
   if(!r.ok){say(r.status===422?"模型验证失败。请核对模型名、Key、读取权限及服务可用地区。":"未完成操作，请核对输入并刷新页面。");return}
   const d=await r.json();
   if(seq!==revision)return;
+  if(action==="status"||poll){
+   const r=d.recent;
+   el("recent").textContent=r?"最近一次手机请求 · "+new Date(r.at).toLocaleTimeString()+" · "+r.state+" · 绘图开关"+(r.draw?"开":"关"):"近 5 分钟没有手机对话记录。刷新查看最新状态。";
+  }else el("recent").textContent="";
   if(poll){
    if(!link||d.pendingUntil===expires)return;
    clearInvite();

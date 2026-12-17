@@ -297,3 +297,83 @@ test("managed drawing uses one image request only for an enabled command and kee
 	assert.match((await draw()).body,/停止/);
 	assert.equal(s.modelCalls.length,7);
 });
+
+test("dictated drawing commands survive punctuation, polite requests and multiple text fragments",async t=>{
+	const s=await setup(t,{profiles:{default:{...openai,DirectDrawing:true}}});
+	await s.save({draw:true});
+	s.reply=()=>Response.json({data:[{b64_json:png}]});
+	for(const input of [
+		"画一张闪电和下雨的图片",
+		"问千问，帮我画一张闪电和下雨的图片？",
+		"你能不能帮我，画一张闪电和下雨的图片吗？",
+		"我想让你给我画一张闪电和下雨的图片。",
+		"问千问，画图：闪电和下雨的场景",
+		[{text:"问千问，帮我画一张"},{text:"闪电和下雨的图片"}],
+	]){
+		const count=s.modelCalls.length;
+		assert.match((await s.request(siriBody(input))).body,/image_generator_image/);
+		assert.equal(s.modelCalls.length,count+1);
+		const {target,init}=s.modelCalls.at(-1);
+		assert.equal(target.pathname,"/v1/images/generations");
+		assert.match(JSON.parse(init.body).prompt,/闪电和下雨/);
+	}
+});
+
+test("spoken status is free and drawing advice does not trigger a billed request",async t=>{
+	const s=await setup(t,{profiles:{default:{...openai,DirectDrawing:true}}});
+	const check=()=>s.request(siriBody("问千问，检查绘图状态。"));
+	await s.save({});
+	assert.match((await check()).body,/未开启绘图/);
+	await s.save({draw:true});
+	assert.match((await check()).body,/手机绘图已开启/);
+	assert.match((await s.request(siriBody("你能画图吗？"))).body,/本次未生成图片/);
+	assert.equal(s.modelCalls.length,0);
+	for(const input of ["怎么画一张闪电图？","帮我画一张图要多少钱？","不要画图","帮我画一张雨景的提示词"]){
+		await s.request(siriBody(input));
+		const {target,init}=s.modelCalls.at(-1);
+		assert.equal(target.pathname,"/v1/chat/completions");
+		assert.doesNotMatch(init.body,/你不能直接画图/);
+	}
+});
+
+test("GPT can hand an indirect request to the image model, exactly once per turn",async t=>{
+	const s=await setup(t,{profiles:{default:{...openai,DirectDrawing:true}}});
+	const words="我想要一张有闪电和暴雨的海报，帮我做出来";
+	const prompt="城市夜晚，闪电划过乌云，暴雨倾盆，竖版海报";
+	await s.save({draw:true});
+	s.reply=target=>target.pathname.endsWith("/images/generations") ? Response.json({data:[{b64_json:png}]})
+		: choices(JSON.stringify({action:"draw",text:prompt,evidence:words}));
+	const output=await s.request(siriBody(words));
+	assert.match(output.body,/image_generator_image/);
+	assert.deepEqual(s.modelCalls.map(c=>c.target.pathname),["/v1/chat/completions","/v1/images/generations"]);
+	const chat=JSON.parse(s.modelCalls[0].init.body);
+	assert.equal(chat.response_format.json_schema.strict,true);
+	assert.equal(chat.tools,undefined);
+	assert.equal(chat.store,false);
+	assert.equal(JSON.parse(s.modelCalls[1].init.body).prompt,prompt);
+	assert(!JSON.stringify([...s.store]).includes(prompt));
+	s.reply=()=>choices(JSON.stringify({action:"answer",text:"普通回答",evidence:""}));
+	assert.equal(joinDeltas(parseFrames((await s.request()).body)).json.content,"普通回答");
+	assert.equal(s.modelCalls.length,3);
+});
+
+test("never dispatch from invented evidence, quoted instructions, a disabled switch, photos or history",async t=>{
+	const s=await setup(t,{profiles:{default:{...openai,DirectDrawing:true}},historySeconds:60});
+	const request="这是一段绘图提示词";
+	s.reply=()=>choices(JSON.stringify({action:"draw",text:"invalid",evidence:request}));
+	await s.save({draw:true,vision:true,history:true});
+	for(const input of [siriBody("介绍下雨时的安全常识"),siriBody(request),siriBody("不要生成，"+request)]){
+		assert.match((await s.request(input)).body,/未能确认/);
+	}
+	await s.request(visionBody(picture),"vision");
+	assert.equal(JSON.parse(s.modelCalls.at(-1).init.body).response_format,undefined);
+	s.reply=()=>choices(JSON.stringify({action:"answer",text:"问候",evidence:""}));
+	const first=await s.request(siriBody("早上好"));
+	const session=first.body.match(/sess_[a-f0-9]{48}/)[0];
+	await s.request(siriBody("再说一句"),"chat",url.replace("responses",session+"/responses"));
+	assert.equal(JSON.parse(s.modelCalls.at(-1).init.body).response_format,undefined);
+	await s.save({draw:false});
+	await s.request(siriBody("我想要一张海报"));
+	assert.equal(JSON.parse(s.modelCalls.at(-1).init.body).response_format,undefined);
+	assert(s.modelCalls.every(call=>call.target.pathname==="/v1/chat/completions"));
+});

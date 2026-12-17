@@ -18,9 +18,10 @@ const PROMPT_IMAGE_NOTICE = "如果用户消息里出现「[图片：…]」这�
 /**
  * 生成内置系统提示词。
  * @param {boolean} canDraw 是否配置了画图
+ * @param {string} [instruction] 由网关直接处理绘图时的提示
  * @returns {string} 提示词
  */
-export const defaultSystemPrompt = canDraw => [...PROMPT_BASE, PROMPT_TRIGGER, PROMPT_TIME, canDraw ? PROMPT_DRAW : PROMPT_NO_DRAW, PROMPT_VIDEO, PROMPT_IMAGE_NOTICE].join("\n");
+export const defaultSystemPrompt = (canDraw, instruction = canDraw ? PROMPT_DRAW : PROMPT_NO_DRAW) => [...PROMPT_BASE, PROMPT_TRIGGER, PROMPT_TIME, instruction, PROMPT_VIDEO, PROMPT_IMAGE_NOTICE].join("\n");
 
 /** 账号名默认显示什么：模型名和余额（没有余额的服务商只显示模型名） */
 export const DEFAULT_ACCOUNT_TEXT = "{model} · {balance}";

@@ -5,6 +5,7 @@ import { buildRequest, parseResponse } from "../src/llm.mjs";
 import { buildImageRequest, IMAGE_TOOL, inspectImage, parseImageResponse } from "../src/image.mjs";
 import { composeSystem, splitCompose } from "../src/compose.mjs";
 import { visionSummary } from "../src/vision.mjs";
+import { drawingIntent, drawingFormat, drawingInstruction, readDecision } from "./drawing.mjs";
 import { describeNow } from "../src/now.mjs";
 
 const id = () => randomBytes(24).toString("hex");
@@ -19,6 +20,9 @@ function profile(args) {
 	const cfg = resolveConfig(args);
 	cfg.directDrawing = args.DirectDrawing === true;
 	cfg.plainSystem = args.SystemPrompt || defaultSystemPrompt(false);
+	if (cfg.directDrawing) {
+		cfg.drawingSystem = defaultSystemPrompt(false,drawingInstruction);
+	}
 	check(cfg.ok && (!cfg.image || cfg.image.ok));
 	for (const item of [cfg, cfg.image].filter(Boolean)) {
 		const url = new URL(item.baseURL);
@@ -59,17 +63,8 @@ function modelHeading(provider, model) {
 	return "ChatGPT · " + label;
 }
 
-// Managed OpenAI chat cannot combine Astra reasoning with function tools.
-// Only a direct command in this turn can spend image credits. Never use history or a photo.
-function drawingCommand(parts) {
-	if (parts.length !== 1 || parts[0].type !== "text") return false;
-	const text = parts[0].text.trim();
-	if (!text || text.length > 8000 || /[?？]|提示词|提示语|文案|写一段|视频|怎么|如何|不要画|多少钱|收费|教程|代码|步骤|需要多久|[吗呢][。！! ]*$|能不能/.test(text)) return false;
-	const command = text.replace(/^(?:请|麻烦)?你?(?:帮我|给我|替我|帮忙)?\s*/, "");
-	return /^(?:画(?:一?[张幅个只朵匹棵座条头辆艘颗对]|图[，,:： ])|绘制一?[张幅])\s*[^，。！! ]/.test(command)
-		|| /^生成(?:一?[张幅].{0,120}(?:图|画|照片|头像|壁纸)|图片|图像|插画|照片|头像|壁纸)/.test(command)
-		|| /^(?:draw (?:a |an )|generate an image of )\S/i.test(command);
-}
+const drawingHelp = "请说「问千问，画图：闪电和下雨的场景」。每次生成一张图片，单独计费。";
+const drawingOff = "手机未开启绘图。请在小火箭的 Siri 本机设置页勾选「允许绘图」，点「验证并保存」后再试。";
 
 // Never proxy a client-supplied body, header, model name, URL or tool definition.
 function cleanMessages(messages, allowImages) {
@@ -129,11 +124,14 @@ export function createGateway({ user, profiles, admin = null, transport = fetch,
 	}
 	const sessions = temporaryMap(6, historySeconds * 1000);
 	const images = temporaryMap(4, imageSeconds * 1000);
+	// One short-lived routing result for the private admin, never the text, IP, key or URL.
+	const recent = temporaryMap(1, 300000);
 	let generation = 0;
 	function clear() {
 		generation++;
 		sessions.clear();
 		images.clear();
+		recent.clear();
 	}
 	async function ask(input, isPublic) {
 		const { name, feature, session } = input;
@@ -149,19 +147,60 @@ export function createGateway({ user, profiles, admin = null, transport = fetch,
 		const draw = cfg.image && feature === "chat" && input.draw === true;
 		const sessionId = key.slice(name.length + 1);
 		const parts = messages.at(-1).parts;
-		if (cfg.directDrawing && feature === "chat" && drawingCommand(parts)) {
-			if (!draw) return { session:sessionId, text:"请在小火箭的 Siri 本机设置页勾选「允许绘图」，点「验证并保存」后再试。" };
-			return generateImage(parts[0].text.trim(), {session:sessionId,text:"图片已生成"}, AbortSignal.timeout(95000));
+		const managedChat = cfg.directDrawing && feature === "chat";
+		const route = state => {
+			if (managedChat && isPublic && generation === current) recent.put("phone", {state,draw:Boolean(draw),at:Date.now()});
+		};
+		const signal = AbortSignal.timeout(managedChat && draw ? 95000 : Math.min(cfg.timeout, 95) * 1000);
+		async function drawOnce(prompt) {
+			route("正在绘图");
+			try {
+				const output = await generateImage(prompt, {session:sessionId,text:"图片已生成"}, signal);
+				route("图片已生成");
+				return output;
+			} catch {
+				route("绘图请求失败");
+				throw new Error("drawing failed");
+			}
 		}
+		const intent = managedChat && drawingIntent(parts);
+		if (intent && !draw) {
+			route("手机未开启绘图");
+			return {session:sessionId,text:drawingOff};
+		}
+		if (intent && intent.kind !== "draw") {
+			route("绘图检查");
+			return {session:sessionId,text:"手机绘图已开启，网关已配置绘图模型。本次未生成图片。"+drawingHelp};
+		}
+		if (intent) return drawOnce(intent.prompt);
+		// Only a single all-text turn may be routed by GPT. Keep prior turns and photos out of prompts.
+		const decide = managedChat && draw && messages.length===1 && parts.every(p=>p.type==="text");
+		route(decide ? "GPT 判断中" : "普通文字对话");
 		const useTools = draw && !cfg.directDrawing;
-		const system = feature === "compose" ? composeSystem(cfg.composePrompt) : feature === "vision" ? cfg.visionPrompt : useTools ? cfg.system : cfg.plainSystem;
+		const system = feature === "compose" ? composeSystem(cfg.composePrompt) : feature === "vision" ? cfg.visionPrompt : useTools ? cfg.system : decide ? cfg.drawingSystem : cfg.plainSystem;
 		const request = buildRequest(cfg, system + "\n\n" + describeNow(), messages, {
 			tools: useTools ? [IMAGE_TOOL] : undefined, serverTools: feature === "chat" ? cfg.serverTools : undefined,
 		});
-		const signal = AbortSignal.timeout(Math.min(cfg.timeout, 95) * 1000);
-		if (cfg.provider === "openai") request.body = JSON.stringify({...JSON.parse(request.body),store:false});
-		const reply = await upstream(transport, request, cfg, signal);
+		if (cfg.provider === "openai") {
+			const body = {...JSON.parse(request.body),store:false};
+			if (decide) body.response_format=drawingFormat;
+			request.body=JSON.stringify(body);
+		}
+		const reply = await upstream(transport, request, cfg, signal).catch(error=>{
+			route("文字模型请求失败");
+			throw error;
+		});
 		check(generation === current);
+		if (decide) {
+			const decision=readDecision(reply,parts);
+			if (decision?.prompt) return drawOnce(decision.prompt);
+			if (!decision) {
+				route("未确认绘图意图");
+				return {session:sessionId,text:"未能确认绘图请求，本次没有出图。"+drawingHelp};
+			}
+			reply.text=decision.answer;
+			route("GPT 文字回答");
+		}
 		const result = { session: sessionId, text: reply.text.trim() };
 		const tool = reply.toolCalls.find(item => item.name === IMAGE_TOOL.name);
 		if (useTools && tool) await generateImage(tool.arguments?.prompt, result, signal);
@@ -204,7 +243,7 @@ export function createGateway({ user, profiles, admin = null, transport = fetch,
 		res.setHeader("X-Content-Type-Options","nosniff");
 		const isPublic = req.headers["x-siri-public"] === "1";
 		if (admin && !isPublic && (req.url === "/" || req.url.startsWith("/admin/"))) {
-			return admin.manage(req,res,read,update).catch(() => send(500,{ok:false}));
+			return admin.manage(req,res,read,update,recent.get("phone")).catch(() => send(500,{ok:false}));
 		}
 		// Images are 192-bit random URLs, valid for at most 60 seconds and only for this ingress.
 		if (isPublic && admin && req.method === "GET" && req.url === "/setup") return admin.setup(res);

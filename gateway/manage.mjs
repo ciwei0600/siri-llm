@@ -72,7 +72,7 @@ export function management({directory, origin, user, imageModel = "", transport 
 			grantId:active()?device.grantId:null, gateway:publicOrigin,pendingUntil:pending?.until > now()?pending.until:0};
 	}
 	let busy = false;
-	async function manage(req,res,read,update) {
+	async function manage(req,res,read,update,recent) {
 		const send = (code,value) => {
 			res.writeHead(code,{"Content-Type":"application/json; charset=utf-8"});
 			res.end(JSON.stringify(value));
@@ -94,7 +94,7 @@ export function management({directory, origin, user, imageModel = "", transport 
 			const body = JSON.parse(await read(req,4096));
 			let credential, pairing;
 			switch(req.url) {
-				case "/admin/status": break;
+				case "/admin/status": return send(200,{...status(),recent});
 				case "/admin/model": {
 					const {key,model} = body;
 					if (typeof key !== "string" || !/^sk-[a-zA-Z0-9_-]{20,500}$/.test(key) || typeof model !== "string" || !modelPattern.test(model) || model.startsWith("sk-"))

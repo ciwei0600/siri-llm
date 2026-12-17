@@ -115,9 +115,15 @@ test("private administration, verified model, scoped device, expiry, rotation an
 	const generated=await send("/siri/ask",{...pub,"content-type":"application/json","x-siri-client":"2",authorization:"Bearer "+paired.credential},
 		{name:"default",feature:"chat",session:"",draw:true,messages:[{role:"user",parts:[{type:"text",text:"画一张红苹果的插画"}]}]});
 	const image=JSON.parse(generated.text).result.image;
+	const recent=JSON.parse((await manage("status")).text).recent;
+	assert.deepEqual(Object.keys(recent).sort(),["at","draw","state"]);
+	assert.equal(recent.state,"图片已生成");
+	assert.equal(recent.draw,true);
+	assert.equal(JSON.parse((await phone(paired.credential)).text).recent,undefined);
 	assert.equal((await send(image.path,pub)).code,200);
 	assert.equal((await send(image.path,login)).code,404);
 	const second=await issue();
+	assert.equal(JSON.parse((await manage("status")).text).recent,undefined);
 	assert.equal((await send(image.path,pub)).code,403);
 	assert.equal((await phone(first)).code,403);
 	assert.equal((await phone(second)).code,200);
