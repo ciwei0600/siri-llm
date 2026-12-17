@@ -1,0 +1,33 @@
+[Unit]
+Description=Shadowrocket Siri model gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=siri-gateway
+StateDirectoryMode=0700
+WorkingDirectory=/opt/siri-llm/current
+EnvironmentFile=/etc/siri-llm/runtime.env
+Environment=TZ=Asia/Shanghai
+ExecStart=/opt/siri-llm/runtime/node-v22.24.0-linux-x64/bin/node gateway/start.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+LimitCORE=0
+MemoryMax=384M
+TasksMax=48
+
+[Install]
+WantedBy=multi-user.target
