@@ -13,12 +13,12 @@ h2{margin:0;font-size:1.12rem}p{margin:.55rem 0 1rem}a,button{font:inherit;font-
 button{border:0;padding:0;font-size:.92rem;background:none;color:inherit}
 details{margin-top:.8rem;font-size:.9rem}input{display:block;width:100%;box-sizing:border-box;margin:.7rem 0;font:inherit;padding:.45rem}
 </style></head><body>
-<small>SHADOWROCKET　/　v2.2.1</small><h1>在 iPhone 上配置 Siri</h1>
+<small>SHADOWROCKET　/　v2.3.0</small><h1>在 iPhone 上配置 Siri</h1>
 <section><h2>1　安装小火箭模块</h2>
-<p>旧版用户请先停用旧模块，重新导入 v2.2.1。启用新版模块和 HTTPS 解密，断开再连接小火箭，回到本页。已启用新版可直接到第二步。</p>
-<a id="install" href="shadowrocket://install?module=https://raw.githubusercontent.com/ciwei0600/siri-llm/3608e3e739451132c59242a2ee486473c2962a5f/Siri.LLM.shadowrocket.sgmodule">打开小火箭安装</a>
-<details><summary>没有跳转到小火箭？</summary>
-<p>复制模块地址，到小火箭「配置 → 模块 → ＋」导入。</p><input aria-label="模块地址" id="url" readonly><button id="copy">复制模块地址</button></details></section>
+<p>首次使用或从固定版升级，请停用旧模块，导入「Siri 大模型 · 更新版」并启用。已安装更新版的用户可直接点「配置 → 模块 → 更新模块」。</p>
+<a id="install" href="shadowrocket://install?module=https://siri.cw-info.top/Siri.LLM.live.sgmodule">打开小火箭安装更新版</a>
+<details><summary>复制模块地址或开启自动更新</summary>
+<p>复制下方地址，在「配置 → 模块 → ＋」导入一次。需要后台更新时，在小火箭「设置 → 自动更新 → 模块」开启，并允许 iOS 后台 App 刷新。</p><input aria-label="模块地址" id="url" readonly><button id="copy">复制模块地址</button></details></section>
 <section><h2>2　导入设备配置</h2>
 <p id="hint">请在 Mac 管理页生成一次性二维码，用 iPhone 相机扫码或在 Safari 打开完整导入链接。</p>
 <a id="next" hidden>打开本机设置</a>
@@ -35,7 +35,7 @@ el("copy").onclick=async()=>{
 };
 const panel="https://siri-panel.cw-info.top/";
 const valid=/^#pair=p_[a-f0-9]{48}$/.test(fragment);
-const inactive="小火箭没有接管设置页。请停用旧模块，确认 v2.2.1 已启用、脚本已下载、HTTPS 解密证书已受信任，再重新连接并重试。";
+const inactive="小火箭没有接管设置页。请确认已连接，且更新版模块已启用。在当前配置中检查 HTTPS 解密及证书信任，解密域名应包含 siri-panel.cw-info.top。点「编译配置」刷新脚本，重连后再检测。";
 function report(text){
  el("result").hidden=false;
  el("result").textContent=text;
@@ -59,8 +59,13 @@ async function probe(open){
   if(!response.ok)throw new Error();
   const state=await response.text();
   if(state==="inactive"){report(inactive);return}
-  if(state!=="ready-2.2.1"){report("设置脚本版本不匹配，请重新导入第一步的模块并重新连接。");return}
-  report("小火箭 v2.2.1 设置脚本已响应。");
+  if(state==="ready-2.2.1"){
+   report("检测到固定版 v2.2.1，仍可配对。要在小火箭内更新，请按第一步切换一次。");
+   if(open&&valid)location.assign(panel+fragment);
+   return;
+  }
+  if(state!=="ready-2.3.0"){report("设置脚本版本不匹配。更新版请点「更新模块」并重新连接。固定版请先按第一步换成更新版。");return}
+  report("小火箭 v2.3.0 设置脚本已响应。");
   if(open&&valid)location.assign(panel+fragment);
  }catch{
   report("未能连接 siri-panel.cw-info.top。请检查网络、DNS 和小火箭证书信任状态，在 Safari 中重试。不要跳过证书警告。");
