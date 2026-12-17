@@ -4,13 +4,13 @@
 #!homepage=https://github.com/ciwei0600/siri-llm
 #!system=ios
 #!category=AI
-#!version=2.3.0
-#!date=2026-12-17 04:32:41 UTC
+#!version=2.3.1
+#!date=2026-12-17 06:43:44 UTC
 
 [Script]
-SiriLLM.request = type=http-request,pattern=^https:\/\/prod-yabuli\.qianwen\.com\/v1\/sessions\/(?:([\w-]+)\/)?responses(?:\?.*)?$,script-path=https://siri.cw-info.top/scripts/SiriLLM.request.28db5ca1dd890610c1b935ea7a72d9f3f0842d0fb7766fcbfebb01a9d221ee27.js,requires-body=true,max-size=4194304,timeout=115,engine=webview
-SiriLLM.panel = type=http-request,pattern=^https:\/\/siri-panel\.cw-info\.top\/(?:ready)?$,script-path=https://siri.cw-info.top/scripts/SiriLLM.web.dfd5af80428ac10c2403eb3ba8e0048fd85baf0f3bc629df6a691e53710c4b45.js,timeout=20,engine=webview
-SiriLLM.web = type=http-request,pattern=^https:\/\/siri-panel\.cw-info\.top\/(?:state|pair|save|test|clear|forget|legacy)$,script-path=https://siri.cw-info.top/scripts/SiriLLM.web.dfd5af80428ac10c2403eb3ba8e0048fd85baf0f3bc629df6a691e53710c4b45.js,requires-body=true,max-size=8192,timeout=20,engine=webview
+SiriLLM.request = type=http-request,pattern=^https:\/\/prod-yabuli\.qianwen\.com\/v1\/sessions\/(?:([\w-]+)\/)?responses(?:\?.*)?$,script-path=https://siri.cw-info.top/scripts/SiriLLM.request.9f09970fb0e3f1795196b3df79c179d7b5f9bc942dc2da0483c08321b681f775.js,requires-body=true,max-size=4194304,timeout=115,engine=webview
+SiriLLM.panel = type=http-request,pattern=^https:\/\/siri-panel\.cw-info\.top\/(?:ready)?$,script-path=https://siri.cw-info.top/scripts/SiriLLM.web.85e8bfe110fb8b7b756426351b7146b1f7d9dad80929f445a20bedf28f2a3292.js,timeout=20,engine=webview
+SiriLLM.web = type=http-request,pattern=^https:\/\/siri-panel\.cw-info\.top\/(?:state|pair|save|test|clear|forget|legacy)$,script-path=https://siri.cw-info.top/scripts/SiriLLM.web.85e8bfe110fb8b7b756426351b7146b1f7d9dad80929f445a20bedf28f2a3292.js,requires-body=true,max-size=8192,timeout=20,engine=webview
 
 [MITM]
 hostname = %APPEND% prod-yabuli.qianwen.com, siri-panel.cw-info.top
