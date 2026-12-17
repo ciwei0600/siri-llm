@@ -29,7 +29,7 @@ async function handle() {
 	if (!/^sess_[a-f0-9]{48}$/.test(result.session) || typeof result.text !== "string" || !result.text) throw new Error();
 	const base = { continueUrl:PANEL + "/", session:{ id:result.session, resumed:!!match[1] } };
 	if (feature === "compose") return send(buildComposeBody({ ...base, text:result.body, refinements:result.refinements, contentKey }));
-	const summary = feature === "vision" ? visionSummary(result.text) : deriveSummary(messages);
+	const summary = feature === "vision" ? result.summary ?? visionSummary(result.text) : deriveSummary(messages);
 	if (result.image) {
 		const {path, width, height, prompt} = result.image;
 		if (!cfg.draw || !/^\/siri\/image\/[a-f0-9]{48}\.(png|jpg|webp)$/.test(path)) throw new Error();

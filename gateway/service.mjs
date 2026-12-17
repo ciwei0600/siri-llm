@@ -4,6 +4,7 @@ import { defaultSystemPrompt, resolveConfig } from "../src/config.mjs";
 import { buildRequest, parseResponse } from "../src/llm.mjs";
 import { buildImageRequest, IMAGE_TOOL, inspectImage, parseImageResponse } from "../src/image.mjs";
 import { composeSystem, splitCompose } from "../src/compose.mjs";
+import { visionSummary } from "../src/vision.mjs";
 import { describeNow } from "../src/now.mjs";
 
 const id = () => randomBytes(24).toString("hex");
@@ -47,6 +48,14 @@ async function upstream(transport, request, cfg, signal, drawing = false) {
 	}
 	const body = await read(response.body, drawing ? 13_000_000 : 1_000_000);
 	return drawing ? parseImageResponse(response.status, body) : parseResponse(response.status, body);
+}
+
+function modelHeading(provider, model) {
+	if (provider !== "openai") return "模型 · " + model;
+	// Preserve snapshot dates and unfamiliar IDs exactly as reported.
+	const label = model.replace(/^gpt-(\d+(?:\.\d+)*)(?=-|$)/, "GPT-$1")
+		.replace(/-astra(?=-|$)/, " Astra");
+	return "ChatGPT · " + label;
 }
 
 // Never proxy a client-supplied body, header, model name, URL or tool definition.
@@ -154,6 +163,11 @@ export function createGateway({ user, profiles, admin = null, transport = fetch,
 				.filter(m => m.parts.every(part => part.type === "text")).slice(-12);
 			if (JSON.stringify(history).length <= 32_000) sessions.put(key, history);
 			else sessions.put(key, []);
+		}
+		// Add the heading only to the displayed answer, after saving the unformatted turn.
+		if (reply.model && feature !== "compose" && !result.image) {
+			if (feature === "vision") result.summary = visionSummary(result.text);
+			result.text = modelHeading(cfg.provider, reply.model) + "\n\n" + result.text;
 		}
 		return result;
 	}

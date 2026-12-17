@@ -13,7 +13,7 @@ h2{margin:0;font-size:1.12rem}p{margin:.55rem 0 1rem}a,button{font:inherit;font-
 button{border:0;padding:0;font-size:.92rem;background:none;color:inherit}
 details{margin-top:.8rem;font-size:.9rem}input{display:block;width:100%;box-sizing:border-box;margin:.7rem 0;font:inherit;padding:.45rem}
 </style></head><body>
-<small>SHADOWROCKET　/　v2.3.0</small><h1>在 iPhone 上配置 Siri</h1>
+<small>SHADOWROCKET　/　v2.3.1</small><h1>在 iPhone 上配置 Siri</h1>
 <section><h2>1　安装小火箭模块</h2>
 <p>首次使用或从固定版升级，请停用旧模块，导入「Siri 大模型 · 更新版」并启用。已安装更新版的用户可直接点「配置 → 模块 → 更新模块」。</p>
 <a id="install" href="shadowrocket://install?module=https://siri.cw-info.top/Siri.LLM.live.sgmodule">打开小火箭安装更新版</a>
@@ -64,8 +64,8 @@ async function probe(open){
    if(open&&valid)location.assign(panel+fragment);
    return;
   }
-  if(state!=="ready-2.3.0"){report("设置脚本版本不匹配。更新版请点「更新模块」并重新连接。固定版请先按第一步换成更新版。");return}
-  report("小火箭 v2.3.0 设置脚本已响应。");
+  if(state!=="ready-2.3.1"&&state!=="ready-2.3.0"){report("设置脚本版本不匹配。更新版请点「更新模块」并重新连接。固定版请先按第一步换成更新版。");return}
+  report("小火箭 v"+state.slice(6)+" 设置脚本已响应。");
   if(open&&valid)location.assign(panel+fragment);
  }catch{
   report("未能连接 siri-panel.cw-info.top。请检查网络、DNS 和小火箭证书信任状态，在 Safari 中重试。不要跳过证书警告。");

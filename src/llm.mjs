@@ -317,15 +317,20 @@ function extractAnswer(json) {
 	};
 }
 
-/**
- * 回答和工具调用之外，再带上网址引用（没有引用就不带 annotations）。
- * @param {object} json 解析后的响应
- * @returns {{text:string,toolCalls:{name:string,arguments:object}[],annotations?:object[]}} 回答、工具调用和引用
- */
+// 仅保留服务商响应中的模型标识，不从输入、配置或回答正文推断。
+function reportedModel(json) {
+	const value = json.model ?? json.response?.model ?? json.message?.model;
+	if (value === undefined) return undefined;
+	if (typeof value !== "string" || !/^[a-z0-9][a-z0-9._:/-]{0,99}$/i.test(value)
+		|| /^(sk-|sr_)|:\/\//i.test(value)) return null;
+	return value;
+}
+
 function extractReply(json) {
 	const reply = extractAnswer(json);
 	const annotations = extractAnnotations(json);
-	return annotations.length > 0 ? { ...reply, annotations } : reply;
+	const model = reportedModel(json);
+	return { ...reply, ...(model && { model }), ...(annotations.length > 0 && { annotations }) };
 }
 
 /**
@@ -333,7 +338,7 @@ function extractReply(json) {
  * @param {number} status HTTP 状态码
  * @param {string} body 响应体文本
  * @param {string} [contentType] 响应的 Content-Type（只用在「内容是空的」的报错里）
- * @returns {{text:string,toolCalls:{name:string,arguments:object}[],annotations?:object[]}} 回答文本、工具调用和网址引用
+ * @returns {{text:string,toolCalls:{name:string,arguments:object}[],annotations?:object[],model?:string}} 回答文本、工具调用、网址引用及服务商返回的模型名
  * @throws {UpstreamError} 状态码不是 2xx、内容不是 JSON、或上游返回了错误信息时
  */
 export function parseResponse(status, body, contentType) {
@@ -347,11 +352,12 @@ export function parseResponse(status, body, contentType) {
  * @param {string} body 响应体文本
  * @param {number} status HTTP 状态码
  * @param {string} [contentType] 响应的 Content-Type
- * @returns {{text:string,toolCalls:{name:string,arguments:object}[],annotations?:object[]}} 回答文本、工具调用和网址引用
+ * @returns {{text:string,toolCalls:{name:string,arguments:object}[],annotations?:object[],model?:string}} 回答文本、工具调用、网址引用及服务商返回的模型名
  */
 function parseReplyBody(body, status, contentType) {
 	if (/^\s*(data|event):/.test(body)) {
 		const annotations = [];
+		let model;
 		const seen = new Set();
 		const text = body
 			.split(/\r?\n\r?\n/)
@@ -361,10 +367,13 @@ function parseReplyBody(body, status, contentType) {
 			.map(data => {
 				const chunk = JSON.parse(data);
 				extractAnnotations(chunk, annotations, seen);
+				const next = reportedModel(chunk);
+				// 流中的型号不一致或格式异常时不显示，不能取最后一个分片覆盖。
+				if (next !== undefined) model = model === undefined || model === next ? next : null;
 				return extractAnswer(chunk).text;
 			})
 			.join("");
-		return { text, toolCalls: [], ...(annotations.length > 0 && { annotations }) };
+		return { text, toolCalls: [], ...(model && { model }), ...(annotations.length > 0 && { annotations }) };
 	}
 	let json;
 	try {

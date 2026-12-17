@@ -96,6 +96,34 @@ test("request bundle, local authenticated gateway, model dispatch and minimizati
 	assert.equal(s.store.get("SiriLLM.v2.client"),"");
 });
 
+test("Siri displays each reported model above the answer without adding it to history", async t=>{
+	const s=await setup(t,{historySeconds:60});
+	await s.save({history:true});
+	let model="gpt-6.3-astra";
+	s.reply=()=>Response.json({model,choices:[{message:{content:"回答"}}]});
+	const first=await s.request();
+	assert.equal(JSON.parse(s.modelCalls[0].init.body).model,"fixture-model");
+	assert.equal(joinDeltas(parseFrames(first.body)).json.content,"ChatGPT · GPT-6.3 Astra\n\n回答");
+	const session=first.body.match(/sess_[a-f0-9]{48}/)[0];
+	model="gpt-5-mini-2025-08-07";
+	const next=await s.request(siriBody("追问"),"chat",url.replace("responses",session+"/responses"));
+	assert.equal(joinDeltas(parseFrames(next.body)).json.content,"ChatGPT · GPT-5-mini-2025-08-07\n\n回答");
+	const history=JSON.parse(s.modelCalls.at(-1).init.body).messages;
+	assert.equal(history.find(m=>m.role==="assistant").content,"回答");
+	assert.doesNotMatch(JSON.stringify([...s.store]),/Astra|回答/);
+});
+
+test("vision keeps its original summary and composition stays free of labels",async t=>{
+	const s=await setup(t);
+	await s.save({compose:true,vision:true});
+	s.reply=()=>Response.json({model:"gpt-6.3-astra",choices:[{message:{content:"蓝天。"}}]});
+	const vision=joinDeltas(parseFrames((await s.request(visionBody(picture),"vision")).body)).json;
+	assert.equal(vision.content,"ChatGPT · GPT-6.3 Astra\n\n蓝天。");
+	assert.equal(vision.summary,"蓝天");
+	const compose=await s.request(composeBody([{text:"写一首诗"}]),"compose");
+	assert.equal(joinDeltas(parseFrames(compose.body)).json.body,"蓝天。");
+});
+
 test("no fall-through for unconfigured, disabled, unsupported, malformed or failed requests", async t=>{
 	const s=await setup(t);
 	assert.match((await s.request()).body,/网关/);

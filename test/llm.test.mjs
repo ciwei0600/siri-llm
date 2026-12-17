@@ -249,3 +249,16 @@ test("extractAnnotations / parseResponse：各家格式的网址引用统一成 
 	assert.deepEqual(parseResponse(200, JSON.stringify({ choices: [{ message: { content: "没有引用" } }] })), { text: "没有引用", toolCalls: [] });
 	assert.throws(() => parseResponse(200, `\n${JSON.stringify({ error: { message: "midstream failed" } })}`), /上游报错：midstream failed/);
 });
+
+test("模型名只取响应元数据，忽略缺失、异常或互相矛盾的值", () => {
+	const chat = model => ({ model, choices:[{delta:{content:"OK"}}] });
+	const stream = (...events) => parseResponse(200, events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join(""));
+	for (const model of [undefined, "", 123, "x\ny", "sk-test", "sr_test", "https://test", "x".repeat(101)]) {
+		assert.deepEqual(parseResponse(200, JSON.stringify(chat(model))), {text:"OK",toolCalls:[]});
+	}
+	assert.equal(stream(chat("gpt-6.3-astra"),chat(undefined)).model,"gpt-6.3-astra");
+	assert.equal(stream(chat("a"),chat("b"),chat("a")).model,undefined);
+	assert.equal(stream(chat("a"),chat("<html>")).model,undefined);
+	assert.equal(stream({type:"response.output_text.delta",delta:"OK"},{type:"response.completed",response:{model:"gpt-5"}}).model,"gpt-5");
+	assert.equal(stream({type:"message_start",message:{model:"claude-test"}}).model,"claude-test");
+});
