@@ -64,6 +64,7 @@ function pageClient(token) {
 
 const KEY = "SiriLLM.v2.panel";
 function panel() {
+	if (typeof globalThis.crypto?.getRandomValues !== "function") return finish(503,"小火箭缺少安全随机数支持，请检查 WebView 脚本引擎并更新小火箭。");
 	const bytes = new Uint8Array(24);
 	globalThis.crypto.getRandomValues(bytes);
 	const token = Array.from(bytes, n => n.toString(16).padStart(2,"0")).join("");
@@ -99,6 +100,9 @@ function json(message, value) {
 }
 async function route() {
 	const {url,method,headers,body} = $request;
+	if (url === PANEL+"/ready" && method === "GET") {
+		return finish(200,"ready-"+__VERSION__,"text/plain",{"Access-Control-Allow-Origin":"https://siri.cw-info.top"});
+	}
 	if (url === PANEL+"/" && method === "GET") return panel();
 	const site = headerOf(headers,"sec-fetch-site");
 	if (!url.startsWith(PANEL+"/") || method !== "POST" || headerOf(headers,"origin") !== PANEL || (site && site !== "same-origin")) throw new Error();

@@ -21,7 +21,6 @@ writeFileSync(moduleName, [
 	"#!author=baby (Yu9191), ciwei0600",
 	"#!homepage=https://github.com/ciwei0600/siri-llm",
 	"#!system=ios","#!category=AI","#!version="+version,"#!date="+date,"",
-	"[Host]", PANEL_HOST+" = 192.0.2.1", "",
 	"[Script]",
 	rule("request",SIRI_ROUTE.source,4194304,115),
 	rule("web","^https:\\/\\/"+PANEL_HOST.replaceAll(".","\\.")+"\\/.*$",8192,20),"",

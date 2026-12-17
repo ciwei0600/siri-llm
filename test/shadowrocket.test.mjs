@@ -50,7 +50,7 @@ async function setup(t, options={}) {
 	const panel = (op,data={},headers={})=>run("web",{url:PANEL+"/"+op,method:"POST",headers:{origin:PANEL,"x-panel":token,...headers},body:JSON.stringify(data)});
 	const request = (body=ask,agent="chat",uri=url)=>run("request",{url:uri,body:JSON.stringify(body),method:"POST",headers:{"User-Agent":AGENTS[agent],Authorization:"Bearer fixture-qwen",Cookie:"private-cookie"}});
 	const save = async patch=>assert.equal((await panel("save",{...example,...patch})).status,200);
-	return Object.assign(api,{save,panel,request,screen,calls,store,modelCalls,local});
+	return Object.assign(api,{run,save,panel,request,screen,calls,store,modelCalls,local});
 }
 
 test("only explicit HTTPS origins and known fields, no device secrets",()=>{
@@ -221,4 +221,25 @@ test("confirmed pairing uses the fixed endpoint and keeps all credentials out of
 	assert.equal(saved.vision,false);
 	assert(!JSON.stringify([...s.store]).includes(ticket));
 	assert(!(await s.panel("state")).body.includes(credential));
+});
+
+
+test("settings host is resolvable separately and its probe never issues credentials",async t=>{
+	const s=await setup(t);
+	assert.equal(PANEL,"https://siri-panel.cw-info.top");
+	for (const origin of [PANEL,PANEL+":8443"]) assert.throws(()=>config({...example,origin}));
+	const before=JSON.stringify([...s.store]);
+	const ready=await s.run("web",{method:"GET",url:PANEL+"/ready"});
+	assert.equal(ready.status,200);
+	const {version}=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));
+	assert.equal(ready.body,"ready-"+version);
+	assert.equal(ready.headers["Access-Control-Allow-Origin"],"https://siri.cw-info.top");
+	assert.equal(ready.headers["Cache-Control"],"no-store");
+	assert.equal(JSON.stringify([...s.store]),before);
+	assert.equal(s.calls.length,0);
+	const guide=readFileSync(new URL("../gateway/setup.html",import.meta.url),"utf8");
+	assert(guide.includes(PANEL+"/") && guide.includes(ready.body));
+	assert(!guide.includes("siri-llm.invalid"));
+	assert.equal((await s.run("web",{method:"GET",url:"https://siri.cw-info.top/ready"})).status,403);
+	assert.equal((await s.panel("pair",{ticket:"p_"+"f".repeat(48)},{origin:"https://siri.cw-info.top"})).status,403);
 });

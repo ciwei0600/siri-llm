@@ -51,7 +51,7 @@ export function management({directory, origin, user, transport = fetch, now = Da
 	function setup(res) {
 		const nonce = randomBytes(24).toString("hex");
 		res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"no-referrer",
-			"Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'",
+			"Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src https://siri-panel.cw-info.top; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'",
 			"X-Frame-Options":"DENY","X-Robots-Tag":"noindex, nofollow"});
 		res.end(setupPage.replaceAll("__NONCE__",nonce));
 	}

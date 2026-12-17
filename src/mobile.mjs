@@ -8,7 +8,7 @@ export function config(value) {
 	const { origin, name } = value;
 	// Exact, origin-only HTTPS. No credentials, query, URL path, IP literals or fragments.
 	if (typeof origin !== "string" || origin.length > 260 || !/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?::[1-9]\d{0,4})?$/.test(origin)) throw new Error();
-	if (/\.(invalid|localhost|qianwen\.com)(:|$)/.test(origin) || Number(origin.split(":")[2]) > 65535) throw new Error();
+	if (origin === PANEL || origin.startsWith(PANEL+":") || /\.(invalid|localhost|qianwen\.com)(:|$)/.test(origin) || Number(origin.split(":")[2]) > 65535) throw new Error();
 	if (typeof name !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(name)) throw new Error();
 	const result = { origin, name };
 	if (value.device) {
