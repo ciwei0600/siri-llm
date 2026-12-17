@@ -13,7 +13,29 @@ function pageClient(token) {
 		el("name").value = value?.name || "default";
 		for (const box of toggles) box.checked = value ? value[box.id] === true : box.id === "chat";
 	}
+	let ticket = location.hash.slice(1).match(/^pair=(p_[a-f0-9]{48})$/)?.[1];
+	if (location.hash) history.replaceState(null,"","/");
 	async function action(op) {
+		if (op === "pair") {
+			if (!ticket) return;
+			const button = el("pair");
+			button.disabled = true;
+			try {
+				const response = await fetch("/pair",{method:"POST",credentials:"omit",redirect:"error",cache:"no-store",
+					headers:{"Content-Type":"application/json","X-Panel":token},body:JSON.stringify({ticket})});
+				if (!response.ok) throw new Error();
+				const data = await response.json();
+				show(data.value);
+				el("pairText").textContent = data.message;
+				button.hidden = true;
+				ticket = "";
+				msg(data.message);
+			} catch {
+				el("pairText").textContent = "导入失败。请检查网络，或在 Mac 重新生成二维码。";
+				button.disabled = false;
+			}
+			return;
+		}
 		if (op === "clear" && !confirm("清除当前网关内存中所有配置的会话和图片？")) return;
 		if (op === "forget" && !confirm("清除手机上的网关设置？网关缓存按原期限过期。")) return;
 		if (op === "legacy" && !confirm("清除旧版在小火箭中记录的密钥、设置、历史、已索引图片和统计？此操作不可恢复。")) return;
@@ -35,7 +57,9 @@ function pageClient(token) {
 		} catch { msg("操作未完成，请检查地址、访问权限和网关配置，或刷新面板。"); }
 	}
 	for (const button of document.querySelectorAll("button")) button.onclick = () => action(button.id);
-	action("state");
+	action("state").then(()=>{
+		if (ticket) el("invite").hidden=false;
+	});
 }
 
 const KEY = "SiriLLM.v2.panel";
@@ -53,6 +77,7 @@ section{background:light-dark(white,#1c252d);padding:1rem;border-radius:18px;mar
 input:not([type=checkbox]){box-sizing:border-box;width:100%;border:1px solid #8998a6;padding:.65rem;border-radius:10px;font:inherit}
 input[type=checkbox]{float:right;width:1.3rem;height:1.3rem;accent-color:#007669}button{font:inherit;border:none;padding:.72rem .9rem;border-radius:12px;margin:3px;background:#007669;color:white}p,small{line-height:1.55}#legacy,#forget{background:#903839}#status{overflow-wrap:anywhere}</style>
 <h1>Siri 大模型</h1><p>小火箭 · v${__VERSION__}　仅填写自己的 HTTPS 网关，请勿输入 OpenAI Key。</p>
+<section id="invite" hidden><strong>导入 Siri 配置</strong><p id="pairText">将连接 siri.cw-info.top，使用 default，仅开启 Siri 对话。确认后会替换本机配置和原设备授权。</p><button id="pair">确认导入</button></section>
 <section><label>网关地址<input id="origin" type="url" placeholder="https://gateway.example.com" autocomplete="off" autocapitalize="none"></label>
 <label>服务端配置名<input id="name" value="default" maxlength="32" autocapitalize="none"></label>
 <label>设备凭证<input type="password" id="device" autocomplete="off" placeholder="sr_…" spellcheck="false"></label>
@@ -81,6 +106,16 @@ async function route() {
 	const age = Date.now() - time;
 	if (!token || token !== headerOf(headers,"x-panel") || !(age >= 0 && age < 300000)) throw new Error();
 	const op = url.slice(PANEL.length+1);
+	if (op === "pair") {
+		const { ticket } = JSON.parse(body);
+		if (typeof ticket !== "string" || !/^p_[a-f0-9]{48}$/.test(ticket)) throw new Error();
+		const settings = {origin:"https://siri.cw-info.top", name:"default", chat:true};
+		const result = await gateway(settings,"pair",{ticket});
+		if (typeof result.credential !== "string" || !result.credential) throw new Error();
+		const value = config({...settings,device:result.credential});
+		save(value);
+		return json(result.configured?"已导入，设备授权有效期 7 天。可以试用 Siri 了。":"已导入。请在 Mac 配置模型后使用 Siri。",value);
+	}
 	if (op === "state") return json("面板五分钟内有效。",current());
 	if (op === "legacy") { eraseLegacy(); return json("已清除旧版记录。请同时在服务商处撤销旧密钥。"); }
 	if (op === "forget") { save(null); return json("已清除本机配置。", null); }

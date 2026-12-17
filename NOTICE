@@ -9,3 +9,7 @@ Historical attribution for the upstream v1.x bundles
 https://github.com/NSNanoCat/util
 Apache License 2.0, see licenses/NSNanoCat-util.txt.
 Version 2.0.0 no longer bundles this dependency.
+
+QR generation in the private admin console
+qrcode-generator 2.0.4 by Kazuhiko Arase, MIT, see licenses/qrcode-generator.txt.
+https://github.com/kazuhikoarase/qrcode-generator

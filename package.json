@@ -1,6 +1,6 @@
 {
 	"name": "siri-llm",
-	"version": "2.1.0",
+	"version": "2.2.0",
 	"private": true,
 	"description": "Shadowrocket Siri client and private HTTPS model gateway",
 	"type": "module",
@@ -13,6 +13,7 @@
 		"node": ">=22.12"
 	},
 	"devDependencies": {
-		"esbuild": "0.28.2"
+		"esbuild": "0.28.2",
+		"qrcode-generator": "2.0.4"
 	}
 }

@@ -48,7 +48,9 @@ export function eraseLegacy() {
 
 export function gateway(settings, action, data = {}) {
 	const { origin,device } = config(settings);
-	if (!["status","ask","clear"].includes(action)) throw new Error();
+	if (action === "pair") {
+		if (origin !== "https://siri.cw-info.top" || device || !/^p_[a-f0-9]{48}$/.test(data.ticket)) throw new Error();
+	} else if (!["status","ask","clear"].includes(action)) throw new Error();
 	return new Promise((resolve, reject) => {
 		$httpClient.post({
 			url: origin + "/siri/" + action, timeout: action === "ask" ? 100 : 10,

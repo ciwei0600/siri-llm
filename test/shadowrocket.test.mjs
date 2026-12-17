@@ -37,6 +37,7 @@ async function setup(t, options={}) {
 			$persistentStore:{read:k=>store.get(k)??null,write:(v,k)=>{store.set(k,v);return true;}},
 			$httpClient:{post:(opts,callback)=>{
 				calls.push(opts);
+				if (options.pair && opts.url==="https://siri.cw-info.top/siri/pair") return callback(null,{status:200},JSON.stringify(options.pair));
 				if (![example.origin,"https://siri.cw-info.top"].some(origin=>opts.url.startsWith(origin+"/siri/"))) return reject(new Error("unapproved origin"));
 				fetch(local+new URL(opts.url).pathname,{method:"POST",headers:{...opts.headers,"Tailscale-User-Login":user},body:opts.body})
 					.then(async r=>callback(null,{status:r.status},await r.text())).catch(reject);
@@ -197,4 +198,27 @@ test("device authorization is bound to the public gateway and omitted from panel
 	assert(!s.calls.at(-1).body.includes(device));
 	await s.panel("forget");
 	assert(!JSON.stringify([...s.store]).includes(device));
+});
+
+
+test("confirmed pairing uses the fixed endpoint and keeps all credentials out of the panel",async t=>{
+	const ticket="p_"+"a".repeat(48), credential="sr_"+"b".repeat(64);
+	const s=await setup(t,{pair:{ok:true,credential,configured:true}});
+	assert.equal((await s.panel("pair",{ticket:"invalid"})).status,403);
+	assert.equal((await s.panel("pair",{ticket},{"x-panel":"bad"})).status,403);
+	assert.equal(s.calls.length,0);
+	const response=await s.panel("pair",{ticket,origin:"https://other.example",name:"other",vision:true});
+	assert.equal(response.status,200);
+	assert(!response.body.includes(credential)&&!response.body.includes(ticket));
+	assert.equal(s.calls.length,1);
+	assert.equal(s.calls[0].url,"https://siri.cw-info.top/siri/pair");
+	assert.deepEqual(JSON.parse(s.calls[0].body),{ticket});
+	assert.equal(s.calls[0].headers.Authorization,undefined);
+	const saved=JSON.parse(s.store.get("SiriLLM.v2.client"));
+	assert.equal(saved.device,credential);
+	assert.equal(saved.name,"default");
+	assert.equal(saved.chat,true);
+	assert.equal(saved.vision,false);
+	assert(!JSON.stringify([...s.store]).includes(ticket));
+	assert(!(await s.panel("state")).body.includes(credential));
 });

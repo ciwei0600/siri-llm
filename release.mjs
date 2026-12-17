@@ -17,7 +17,7 @@ const rule = (name,pattern,size,timeout) => "SiriLLM."+name+" = type=http-reques
 	",script-path="+root+"dist/SiriLLM."+name+".js,requires-body=true,max-size="+size+",timeout="+timeout+",engine=webview";
 writeFileSync(moduleName, [
 	"#!name=Siri 大模型 · Shadowrocket",
-	"#!desc=仅连接私有 HTTPS 网关，设置 https://"+PANEL_HOST+"/ 。原作 baby (Yu9191)，安全改版 ciwei0600。",
+	"#!desc=支持扫码配对，设置 https://"+PANEL_HOST+"/ 。原作 baby (Yu9191)，安全改版 ciwei0600。",
 	"#!author=baby (Yu9191), ciwei0600",
 	"#!homepage=https://github.com/ciwei0600/siri-llm",
 	"#!system=ios","#!category=AI","#!version="+version,"#!date="+date,"",

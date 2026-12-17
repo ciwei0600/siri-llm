@@ -9,3 +9,10 @@ await build({
 	tsconfigRaw:{compilerOptions:{alwaysStrict:true}},
 	define:{__VERSION__:JSON.stringify(version)},
 });
+
+// Offline QR renderer for the private gateway. No registry or CDN at runtime.
+await build({
+	entryPoints:["node_modules/qrcode-generator/dist/qrcode.mjs"],
+	outfile:"gateway/qr.generated.mjs", format:"esm", platform:"node", target:"node22",
+	bundle:true, minify:true, banner:{js:"// qrcode-generator 2.0.4, Copyright (c) 2009 Kazuhiko Arase. MIT, see licenses/qrcode-generator.txt"},
+});
