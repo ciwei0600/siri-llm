@@ -1,2 +1,2 @@
-# 统一用 LF：产物脚本和模块文件按原样给 Surge 读取，不能被换成 CRLF
+# 统一用 LF：产物脚本和模块文件按原样给 Shadowrocket 读取，不能被换成 CRLF
 * text=auto eol=lf
