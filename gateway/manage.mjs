@@ -1,11 +1,14 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import qrcode from "./qr.generated.mjs";
 import { join } from "node:path";
 
 const hash = value => createHash("sha256").update(value).digest();
 const equal = (a,b) => typeof a === "string" && timingSafeEqual(hash(a),hash(b));
 const adminPage = readFileSync(new URL("./manage.html",import.meta.url),"utf8");
 const modelPattern = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/;
+const setupPage = readFileSync(new URL("./setup.html",import.meta.url),"utf8");
+const publicOrigin = "https://siri.cw-info.top";
 const week = 7 * 86400_000;
 
 // For a dedicated single-user deployment only. The admin host is served exclusively
@@ -27,9 +30,34 @@ export function management({directory, origin, user, transport = fetch, now = Da
 		return active() && typeof header === "string" && /^Bearer sr_[a-f0-9]{64}$/.test(header)
 			&& timingSafeEqual(hash(header.slice(7)),Buffer.from(device.digest,"hex"));
 	}
+	// Keep only one pending ticket digest in process memory. Claim synchronously
+	// so concurrent requests cannot both rotate the device.
+	let pending;
+	function issue(update) {
+		const credential = "sr_"+randomBytes(32).toString("hex");
+		const next = {digest:hash(credential).toString("hex"),until:now()+week};
+		write("device.json",next);
+		device = next;
+		pending = null;
+		update(profiles());
+		return credential;
+	}
+	function claim(ticket,update) {
+		if (busy || !pending || now() >= pending.until || typeof ticket !== "string" ||
+			!/^p_[a-f0-9]{48}$/.test(ticket) || !timingSafeEqual(hash(ticket),pending.digest)) return null;
+		const credential = issue(update);
+		return {ok:true,credential,configured:Boolean(provider),until:device.until};
+	}
+	function setup(res) {
+		const nonce = randomBytes(24).toString("hex");
+		res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"no-referrer",
+			"Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'",
+			"X-Frame-Options":"DENY","X-Robots-Tag":"noindex, nofollow"});
+		res.end(setupPage.replaceAll("__NONCE__",nonce));
+	}
 	function status() {
 		return {configured:Boolean(provider), model:provider?.OpenAIModel || "gpt-5-mini",
-			until:active()?device.until:0, gateway:"https://siri.cw-info.top"};
+			until:active()?device.until:0, gateway:publicOrigin,pendingUntil:pending?.until > now()?pending.until:0};
 	}
 	let busy = false;
 	async function manage(req,res,read,update) {
@@ -52,7 +80,7 @@ export function management({directory, origin, user, transport = fetch, now = Da
 		busy = true;
 		try {
 			const body = JSON.parse(await read(req,4096));
-			let credential;
+			let credential, pairing;
 			switch(req.url) {
 				case "/admin/status": break;
 				case "/admin/model": {
@@ -69,32 +97,45 @@ export function management({directory, origin, user, transport = fetch, now = Da
 					const next = {Provider:"openai",OpenAIKey:key,OpenAIModel:model};
 					write("provider.json",next);
 					provider = next;
+					pending = null;
 					update(profiles());
 					break;
 				}
-				case "/admin/issue": {
-					credential = "sr_"+randomBytes(32).toString("hex");
-					const next = {digest:hash(credential).toString("hex"),until:now()+week};
-					write("device.json",next);
-					device = next;
-					update(profiles());
+				case "/admin/pair": {
+					const ticket = "p_"+randomBytes(24).toString("hex");
+					const url = publicOrigin+"/setup#pair="+ticket;
+					const qr = qrcode(0,"M");
+					qr.addData(url);
+					qr.make();
+					const rows = Array.from({length:qr.getModuleCount()},(_,y)=>
+						Array.from({length:qr.getModuleCount()},(_,x)=>qr.isDark(y,x)?"1":"0").join(""));
+					pending = {digest:hash(ticket),until:now()+300000};
+					pairing = {url,rows};
 					break;
 				}
+				case "/admin/cancel":
+					pending = null;
+					break;
+				case "/admin/issue":
+					credential = issue(update);
+					break;
 				case "/admin/revoke":
+					pending = null;
 					write("device.json",null);
 					device = null;
 					update(profiles());
 					break;
 				case "/admin/disable":
+					pending = null;
 					write("provider.json",null);
 					provider = null;
 					update({});
 					break;
 				default: return send(404,{ok:false});
 			}
-			return send(200,{...status(),credential});
+			return send(200,{...status(),credential,pairing});
 		} catch { return send(502,{ok:false}); }
 		finally { busy = false; }
 	}
-	return { profiles, authorized, manage, active };
+	return { profiles, authorized, manage, active, setup, claim };
 }

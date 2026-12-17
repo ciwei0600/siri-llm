@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>配置 Siri · 小火箭</title>
+<style nonce="__NONCE__">
+:root{font:16px/1.55 -apple-system,system-ui,sans-serif;color-scheme:light dark;color:light-dark(#102d30,#ecf9f6);background:light-dark(#edf4f2,#0d1d23)}
+body{max-width:28rem;margin:2rem auto;padding:0 1rem}h1{font-size:1.8rem;letter-spacing:-.03em;margin:.25rem 0 1rem}
+small,p,summary{color:light-dark(#446363,#acd1cd)}small{font-weight:600}
+section{padding:1.1rem 1.2rem;background:light-dark(#fff,#172a31);border-radius:1.25rem;margin:1rem 0;border:1px solid #6d8e922b}
+h2{margin:0;font-size:1.12rem}p{margin:.55rem 0 1rem}a,button{font:inherit;font-weight:600;cursor:pointer}
+[hidden]{display:none}a{display:block;border-radius:.8rem;padding:.75rem;text-align:center;text-decoration:none;color:white;background:#007568}
+#install{background:light-dark(#dbefea,#224841);color:light-dark(#055d54,#c0eee6)}
+button{border:0;padding:0;font-size:.92rem;background:none;color:inherit}
+details{margin-top:.8rem;font-size:.9rem}input{display:block;width:100%;box-sizing:border-box;margin:.7rem 0;font:inherit;padding:.45rem}
+</style></head><body>
+<small>SHADOWROCKET　/　v2.2.0</small><h1>在 iPhone 上配置 Siri</h1>
+<section><h2>1　安装小火箭模块</h2>
+<p>已启用 v2.2.0 可直接到下一步。首次安装请在小火箭确认导入，启用模块和 HTTPS 解密，重新连接后回到这个页面。</p>
+<a id="install" href="shadowrocket://install?module=https://raw.githubusercontent.com/ciwei0600/siri-llm/0c06c31108dc195c6dc89f07ea789624c67b05cd/Siri.LLM.shadowrocket.sgmodule">打开小火箭安装</a>
+<details><summary>没有跳转到小火箭？</summary>
+<p>复制模块地址，到小火箭「配置 → 模块 → ＋」导入。</p><input aria-label="模块地址" id="url" readonly><button id="copy">复制模块地址</button></details></section>
+<section><h2>2　导入设备配置</h2>
+<p id="hint">请在 Mac 管理页生成一次性二维码，用 iPhone 相机扫码或在 Safari 打开完整导入链接。</p>
+<a id="next" hidden>打开本机设置</a></section>
+<p>只信任自己生成的解密证书。请勿将网关域名加入解密列表。此页无需填写 OpenAI Key。</p>
+<script nonce="__NONCE__">
+const el=id=>document.getElementById(id);
+const fragment=location.hash;
+if(fragment)history.replaceState(null,"","/setup");
+el("url").value=el("install").getAttribute("href").split("?module=")[1];
+el("copy").onclick=async()=>{
+ try{await navigator.clipboard.writeText(el("url").value);el("copy").textContent="已复制"}
+ catch{el("url").select();el("copy").textContent="请长按复制上面的地址"}
+};
+if(/^#pair=p_[a-f0-9]{48}$/.test(fragment)){
+ el("hint").textContent="请在生成二维码后 5 分钟内打开本机设置，点「确认导入」。无需填写网关和凭证。";
+ el("next").href="https://siri-llm.invalid/"+fragment;
+ el("next").hidden=false;
+}
+</script></body></html>

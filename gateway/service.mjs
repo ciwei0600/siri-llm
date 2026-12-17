@@ -170,6 +170,16 @@ export function createGateway({ user, profiles, admin = null, transport = fetch,
 			return admin.manage(req,res,read,update).catch(() => send(500,{ok:false}));
 		}
 		// Images are 192-bit random URLs, valid for at most 60 seconds and only for this ingress.
+		if (isPublic && admin && req.method === "GET" && req.url === "/setup") return admin.setup(res);
+		if (isPublic && admin && req.method === "POST" && req.url === "/siri/pair") {
+			if (req.headers.origin || req.headers["sec-fetch-site"] === "cross-site" || req.headers["x-siri-client"] !== "2"
+				|| req.headers["content-type"] !== "application/json") return send(403,{ok:false});
+			try {
+				const result = admin.claim(JSON.parse(await read(req,256)).ticket,update);
+				if (result) return send(200,result);
+			} catch { /* Reject malformed and expired tickets alike. */ }
+			return send(403,{ok:false});
+		}
 		const image = req.method === "GET" ? images.get(req.url) : null;
 		const allowed = isPublic ? admin && (admin.authorized(req.headers.authorization) || (image?.isPublic && admin.active()))
 			: req.headers["tailscale-user-login"] === user;

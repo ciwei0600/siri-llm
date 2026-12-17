@@ -10,6 +10,9 @@ label{display:block;margin-top:.6rem}input{font:inherit;padding:.65rem;border-ra
 button{font:inherit;padding:.55rem .95rem;border:none;border-radius:10px;margin:.9rem .4rem 0 0;color:white;background:#007368;cursor:pointer}
 button:disabled{opacity:.55}.danger{background:light-dark(#f7eeee,#412426);color:light-dark(#a33c33,#febcb4)}
 #message{position:sticky;top:0;background:light-dark(#dff3ed,#153a38);padding:.65rem .9rem;border-radius:9px}
+#qr{display:block;width:min(100%,268px);height:auto;margin:.6rem auto;image-rendering:pixelated}
+#invite{text-align:center;margin:.8rem auto;padding:.8rem;border:1px solid #648e8c55;border-radius:14px}
+#expiry{display:block;margin:.65rem 0}details{margin-top:1rem}summary{cursor:pointer}
 output{font-weight:600}code{overflow-wrap:anywhere}
 </style></head><body>
 <small>私人管理入口　/　仅在 Mac 操作</small><h1>Siri 网关</h1>
@@ -19,42 +22,106 @@ output{font-weight:600}code{overflow-wrap:anywhere}
 <label>模型名<input id="model" autocomplete="off" maxlength="100"></label>
 <label>专用 OpenAI API Key<input id="key" type="password" autocomplete="new-password" placeholder="sk-…" spellcheck="false"></label>
 <button id="modelSave">验证并保存</button><button id="disable" class="danger">移除密钥</button></section>
-<section><h2>2　授权小火箭</h2>
-<p>网关地址 <code>https://siri.cw-info.top</code><br>配置名 <code>default</code></p>
-<p>只在手机填写设备凭证。凭证有效期 7 天，重新签发会撤销旧凭证。请勿截图、发给他人或存入公开配置。</p>
+<section><h2>2　扫码配置 iPhone</h2>
+<p>用系统相机扫码，或把导入链接传到自己的 iPhone。二维码仅限使用一次，5 分钟内有效。请勿分享或截图。</p>
+<button id="pair">生成二维码和导入链接</button><button id="cancel" class="danger" hidden>作废链接</button>
+<div id="invite" hidden><canvas id="qr" aria-label="一次性导入二维码"></canvas>
+<small id="countdown"></small><br><button id="link">复制导入链接</button>
+<input id="fallback" readonly hidden aria-label="一次性导入链接"></div>
 <output id="expiry"></output>
+<p>新设备兑换成功后，原设备授权失效。授权有效期为 7 天。</p>
+<button id="revoke" class="danger">撤销设备授权</button>
+<details><summary>旧版模块手动配置</summary>
+<p>网关地址 <code>https://siri.cw-info.top</code><br>配置名 <code>default</code></p>
 <div id="issued" hidden><label>本次签发的设备凭证，仅显示一次<input id="credential" readonly type="password" autocomplete="off"></label>
 <button id="copy">复制设备凭证</button><button id="hide">清除显示</button></div>
-<button id="issue">签发设备凭证</button><button id="revoke" class="danger">撤销设备授权</button></section>
+<button id="issue">签发设备凭证</button></details></section>
 <p>管理页只允许已授权的私网身份访问。iPhone 使用小火箭打开本机设置页 <code>https://siri-llm.invalid/</code> 即可。不要将 OpenAI Key 填入手机。</p>
 <script nonce="__NONCE__">
 const el=id=>document.getElementById(id);
 const say=s=>el("message").textContent=s;
 function hide(){el("credential").value="";el("issued").hidden=true}
-let timer;
+let timer, countdown, link="", expires=0, busy=false, polling=false, revision=0;
+function clearInvite(){
+ clearInterval(countdown);link="";expires=0;
+ el("invite").hidden=true;el("fallback").hidden=true;el("fallback").value="";
+ el("qr").width=0;el("cancel").hidden=true;
+}
+function display(d){
+ clearInvite();
+ link=d.pairing.url;expires=d.pendingUntil;
+ const rows=d.pairing.rows,canvas=el("qr"),scale=8;
+ canvas.width=canvas.height=(rows.length+8)*scale;
+ const ctx=canvas.getContext("2d");
+ ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle="#000";
+ rows.forEach((row,y)=>[...row].forEach((bit,x)=>{
+  if(bit==="1")ctx.fillRect((x+4)*scale,(y+4)*scale,scale,scale);
+ }));
+ el("invite").hidden=false;el("cancel").hidden=false;
+ const end=Date.now()+300000;
+ function tick(){
+  const seconds=Math.ceil((end-Date.now())/1000);
+  if(seconds<=0){clearInvite();say("链接已过期，请重新生成。");return}
+  el("countdown").textContent="剩余 "+Math.floor(seconds/60)+" 分 "+String(seconds%60).padStart(2,"0")+" 秒";
+  if(seconds%5===0&&!busy)send("poll");
+ }
+ countdown=setInterval(tick,1000);
+ el("countdown").textContent="5 分钟内有效";
+}
+el("link").onclick=async()=>{
+ if(!link)return;
+ try{await navigator.clipboard.writeText(link);say("已复制一次性导入链接。请在 iPhone 的 Safari 打开。")}
+ catch{el("fallback").hidden=false;el("fallback").value=link;el("fallback").select();say("请按 Command+C 复制链接。")}
+};
 async function send(action){
+ const poll=action==="poll";
+ if(busy||(poll&&polling))return;
  const body=action==="model"?{model:el("model").value.trim(),key:el("key").value.trim()}:{};
- if(action!=="status"&&action!=="model"&&!confirm({issue:"签发新凭证并撤销原凭证？",revoke:"立即撤销当前设备凭证？",disable:"从网关移除密钥并停止模型调用？"}[action]))return;
- el("key").value="";
- document.querySelectorAll("button").forEach(b=>b.disabled=true);
+ if(["issue","revoke","disable"].includes(action)&&!confirm({issue:"签发新凭证并撤销原凭证？",revoke:"立即撤销当前设备凭证？",disable:"从网关移除密钥并停止模型调用？"}[action]))return;
+ const seq=poll?revision:++revision;
+ if(poll)polling=true;
+ else{
+  busy=true;
+  el("key").value="";
+  document.querySelectorAll("button").forEach(b=>b.disabled=true);
+ }
  try{
-  say("正在处理…");
-  const r=await fetch("/admin/"+action,{method:"POST",headers:{"X-Admin":"__CSRF__","Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store",redirect:"error",credentials:"omit"});
+  if(!poll)say("正在处理…");
+  const r=await fetch("/admin/"+(poll?"status":action),{method:"POST",headers:{"X-Admin":"__CSRF__","Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store",redirect:"error",credentials:"omit"});
+  if(seq!==revision)return;
   if(!r.ok){say(r.status===422?"模型验证失败。请核对模型名、Key、读取权限及服务可用地区。":"未完成操作，请核对输入并刷新页面。");return}
   const d=await r.json();
-  if(action!=="issue")hide();
+  if(seq!==revision)return;
+  if(poll){
+   if(!link||d.pendingUntil===expires)return;
+   clearInvite();
+   say(d.until&&d.until!==previous?"设备已授权，请在 iPhone 确认导入结果。":"链接已失效。");
+   updateExpiry(d);
+   return;
+  }
+  hide();clearInvite();
+  if(d.pairing)display(d);
+  el("cancel").hidden=!d.pendingUntil;
   el("model").value=d.model;
-  el("disable").disabled=!d.configured;
+
   say(d.configured?"已配置模型 "+d.model+"。请用无敏感信息的问题验证实际问答。":"尚未配置模型，问答已关闭。");
-  el("expiry").textContent=d.until?"授权到期时间 "+new Date(d.until).toLocaleString():"暂无有效设备授权";
+  updateExpiry(d);
+  if(action==="pair")say("请用 iPhone 相机扫码，在 Safari 完成导入。");
+  if(action==="cancel")say("导入链接已作废。");
   if(d.credential){el("credential").value=d.credential;el("issued").hidden=false;clearTimeout(timer);timer=setTimeout(hide,120000)}
- }catch{say("连接中断，请刷新确认状态。")}
- finally{document.querySelectorAll("button").forEach(b=>b.disabled=false)}
+ }catch{if(!poll)say("连接中断，请刷新确认状态。")}
+ finally{if(poll)polling=false;else{busy=false;document.querySelectorAll("button").forEach(b=>b.disabled=false)}}
 }
-for(const op of ["issue","revoke","disable"])el(op).onclick=()=>send(op);
+let previous=0;
+function updateExpiry(d){
+ previous=d.until;
+  el("expiry").textContent=d.until?"授权到期时间 "+new Date(d.until).toLocaleString():"暂无有效设备授权";
+}
+for(const op of ["pair","cancel","issue","revoke","disable"])el(op).onclick=()=>send(op);
 el("modelSave").onclick=()=>send("model");
 el("copy").onclick=async()=>{try{await navigator.clipboard.writeText(el("credential").value);say("已复制。请在两分钟内粘贴到小火箭设置页，使用后覆盖剪贴板。")}catch{el("credential").select();say("请按 Command+C 复制。")}};
 el("hide").onclick=hide;
-window.addEventListener("pagehide",()=>{el("key").value="";hide()});
+window.addEventListener("pagehide",()=>{el("key").value="";hide();clearInvite()});
 send("status");
 </script></body></html>
