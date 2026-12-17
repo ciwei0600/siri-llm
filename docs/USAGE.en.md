@@ -1,4 +1,4 @@
-# Shadowrocket setup · v2.2.1
+# Shadowrocket setup · v2.3.0
 
 An iPhone using the public HTTPS endpoint needs only Shadowrocket. Administration uses a private network on the server and Mac. The bundled domain is for the instance owner only. For a separate deployment, replace the domain in the client, management code, tests and proxy templates, then rebuild and pin both scripts and the module. See [deployment notes](DEVELOPMENT.md#部署双入口网关).
 
@@ -11,4 +11,4 @@ Shadowrocket stores the device credential locally. Avoid untrusted scripts. Revo
 
 For a private-only deployment, omit `SIRI_ADMIN_ORIGIN`, set `SIRI_ACCESS_USER`, `OPENAI_API_KEY` and `SIRI_MODEL` on the server and run `npm start` with Node.js 22.12+. Use an authenticated identity proxy reachable by the phone and leave the device credential blank. See [full setup and limitations](USAGE.md).
 
-Disable v2.2.0 and reimport the new module. Use the module check on the setup page before pairing. Only the separate settings host and the intercepted Siri endpoint belong in the decryption list. Keep the gateway out.
+Disable older pinned versions and import https://siri.cw-info.top/Siri.LLM.live.sgmodule once. Use Update Modules in Shadowrocket for later releases. Use the module check on the setup page before pairing. Only the separate settings host and the intercepted Siri endpoint belong in the decryption list. Keep the gateway out.
