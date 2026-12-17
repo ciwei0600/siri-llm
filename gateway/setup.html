@@ -1,76 +1,202 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>配置 Siri · 小火箭</title>
+<title>Siri 安装向导 · 小火箭</title>
 <style nonce="__NONCE__">
-:root{font:16px/1.55 -apple-system,system-ui,sans-serif;color-scheme:light dark;color:light-dark(#102d30,#ecf9f6);background:light-dark(#edf4f2,#0d1d23)}
-body{max-width:28rem;margin:2rem auto;padding:0 1rem}h1{font-size:1.8rem;letter-spacing:-.03em;margin:.25rem 0 1rem}
-small,p,summary{color:light-dark(#446363,#acd1cd)}small{font-weight:600}
-section{padding:1.1rem 1.2rem;background:light-dark(#fff,#172a31);border-radius:1.25rem;margin:1rem 0;border:1px solid #6d8e922b}
-h2{margin:0;font-size:1.12rem}p{margin:.55rem 0 1rem}a,button{font:inherit;font-weight:600;cursor:pointer}
-[hidden]{display:none}a{display:block;border-radius:.8rem;padding:.75rem;text-align:center;text-decoration:none;color:white;background:#007568}
-#install{background:light-dark(#dbefea,#224841);color:light-dark(#055d54,#c0eee6)}
-button{border:0;padding:0;font-size:.92rem;background:none;color:inherit}
-details{margin-top:.8rem;font-size:.9rem}input{display:block;width:100%;box-sizing:border-box;margin:.7rem 0;font:inherit;padding:.45rem}
+:root{font:16px/1.55 -apple-system,system-ui,sans-serif;color-scheme:light dark;
+ --ink:light-dark(#102d30,#ecf9f6);--muted:light-dark(#496666,#b0ceca);--brand:light-dark(#006c60,#74e1cc);
+ --card:light-dark(white,#172a31);--soft:light-dark(#e4f5ef,#163f3d);--edge:#738d942e;
+ color:var(--ink);background:light-dark(#f1f6f5,#0d1d23)}
+*{box-sizing:border-box}body{max-width:29rem;margin:1.5rem auto;padding:0 1rem 2rem}
+[hidden]{display:none!important}header,.row,.status,nav,.actions{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+header{font-size:.77rem;letter-spacing:.08em;color:var(--brand);font-weight:650}
+h1{font-size:1.8rem;letter-spacing:-.03em;margin:.35rem 0 .9rem}h2{font-size:1.25rem;margin:.1rem 0 .5rem}
+p{margin:.5rem 0 1rem;color:var(--muted)}strong{color:var(--ink)}
+a,button,summary{font:inherit;cursor:pointer;color:var(--brand);font-weight:600}
+button{border:0;background:none;padding:.5rem .2rem;min-height:44px}
+button:disabled{opacity:.6;cursor:wait}.primary{display:block;text-align:center;padding:.75rem;border-radius:.85rem;text-decoration:none;background:#007568;color:white;width:100%}
+.status{background:var(--soft);padding:.45rem .85rem;border-radius:1rem;font-size:.9rem;color:var(--brand)}
+#check{flex-shrink:0}#result{font-weight:600}#hint,footer,details{font-size:.875rem;color:var(--muted)}
+#hint{margin:.65rem .25rem}section{padding:1.1rem 1rem;background:var(--card);border-radius:1.3rem;margin:.9rem 0;border:1px solid var(--edge)}
+nav{margin:0 0 1.1rem;gap:.3rem}nav button{flex:1;font-size:.88rem;border-bottom:3px solid var(--edge);color:var(--muted)}
+nav [aria-current]{border-color:var(--brand);color:var(--brand)}
+figure{margin:.85rem 0 1rem;background:light-dark(#eef2f7,#0e1c24);border-radius:1rem;padding:.75rem}
+figcaption{color:var(--muted);font-size:.8rem;font-weight:550;margin:0 .2rem .55rem}
+.row{padding:.65rem;background:var(--card);font-size:.93rem}.row:first-of-type{border-radius:.7rem .7rem 0 0}
+.row:last-child{border-radius:0 0 .7rem .7rem}.row+.row{border-top:1px solid var(--edge)}
+.row b{color:light-dark(#1f65b3,#83bcff);font-weight:600;flex-shrink:0}.row .switch{background:#238450;border-radius:1rem;width:2.5rem;padding:3px}
+.switch:after{content:"";display:block;width:1rem;height:1rem;background:white;border-radius:50%;margin-left:auto}
+#next{margin-left:auto}.actions{margin-top:.6rem}.actions button:first-child{color:var(--muted);font-size:.93rem}
+details{margin-top:.65rem}summary{padding:.55rem 0}input{width:100%;padding:.6rem;font:inherit;font-size:1rem}
+footer{padding:0 .25rem;overflow-wrap:anywhere}code{font-size:.9em}#ready h2{color:var(--brand)}
 </style></head><body>
-<small>SHADOWROCKET　/　v2.3.1</small><h1>在 iPhone 上配置 Siri</h1>
-<section><h2>1　安装小火箭模块</h2>
-<p>首次使用或从固定版升级，请停用旧模块，导入「Siri 大模型 · 更新版」并启用。已安装更新版的用户可直接点「配置 → 模块 → 更新模块」。</p>
-<a id="install" href="shadowrocket://install?module=https://siri.cw-info.top/Siri.LLM.live.sgmodule">打开小火箭安装更新版</a>
-<details><summary>复制模块地址或开启自动更新</summary>
-<p>复制下方地址，在「配置 → 模块 → ＋」导入一次。需要后台更新时，在小火箭「设置 → 自动更新 → 模块」开启，并允许 iOS 后台 App 刷新。</p><input aria-label="模块地址" id="url" readonly><button id="copy">复制模块地址</button></details></section>
-<section><h2>2　导入设备配置</h2>
-<p id="hint">请在 Mac 管理页生成一次性二维码，用 iPhone 相机扫码或在 Safari 打开完整导入链接。</p>
-<a id="next" hidden>打开本机设置</a>
-<p id="result" role="status" hidden></p><button id="check">检测小火箭模块</button></section>
-<p>只信任自己生成的解密证书。请勿将网关域名加入解密列表。此页无需填写 OpenAI Key。</p>
+<header><span>SHADOWROCKET</span><span>v2.4.0</span></header>
+<h1>Siri 安装向导</h1>
+<noscript>请在启用 JavaScript 的 Safari 中打开安装向导。</noscript>
+<div class="status"><span role="status" id="result">正在检测小火箭…</span><button id="check">重新检测</button></div>
+<p id="hint">切回此页时会自动检测。请保留这个标签页。</p>
+<section id="ready" hidden>
+<h2>小火箭已就绪</h2>
+<p id="message"></p>
+<a class="primary" id="open" href="https://siri-panel.cw-info.top/">打开本机设置</a>
+</section>
+<section id="guide" hidden>
+<nav aria-label="选择安装步骤">
+<button>1 模块</button><button>2 证书</button><button>3 信任</button><button>4 连接</button>
+</nav>
+<article>
+<h2>启用 Siri 模块</h2>
+<p>打开小火箭并确认安装。进入「配置 → 模块」，只启用一个 Siri 模块。已有更新版可直接进入下一步。</p>
+<figure><figcaption>小火箭 · 模块示意</figcaption>
+<div class="row">更新模块<b>↻</b></div><div class="row">Siri 大模型 · 更新版<b>✓</b></div></figure>
+<a class="primary" id="install" href="shadowrocket://install?module=https://siri.cw-info.top/Siri.LLM.live.sgmodule">打开小火箭安装模块</a>
+<details><summary>没有跳转？复制模块地址</summary>
+<p>进入「配置 → 模块 → ＋」，粘贴下方地址。以后可在模块菜单点「更新」，或在「设置 → 自动更新 → 模块」允许后台更新。</p>
+<input aria-label="模块地址" id="url" readonly><button id="copy">复制模块地址</button></details>
+</article>
+<article hidden>
+<h2>安装本机证书</h2>
+<p>在小火箭「配置」中，点<strong>正在使用的配置右侧 ⓘ</strong>，进入「HTTPS 解密」，打开开关并点「证书」。已有受信任的证书可直接去第 4 步。</p>
+<figure><figcaption>小火箭 · HTTPS 解密示意</figcaption>
+<div class="row">HTTPS 解密<b class="switch" aria-label="开启"></b></div><div class="row">证书<b>ⓘ　›</b></div></figure>
+<p>没有证书时先点「生成新的 CA 证书」。点「安装证书」，允许下载。打开 iPhone「设置 → 已下载描述文件」，核对是本机生成的证书后点「安装」。</p>
+<details><summary>找不到「已下载描述文件」？</summary><p>在「设置 → 通用 → VPN 与设备管理」查看。若没有待安装项，回小火箭点「安装证书」并允许下载，随后在 8 分钟内安装。</p></details>
+</article>
+<article hidden>
+<h2>信任刚安装的证书</h2>
+<p>打开 iPhone「设置 → 通用 → 关于本机」，滑到底部进入<strong>「证书信任设置」</strong>。</p>
+<figure><figcaption>iPhone · 证书信任设置示意</figcaption>
+<div class="row">针对根证书启用完全信任</div><div class="row">Shadowrocket …<b class="switch" aria-label="开启"></b></div></figure>
+<p>只打开你刚在本机生成的那张证书并确认。找不到对应证书时，回上一步检查安装情况。请勿信任陌生证书。</p>
+</article>
+<article hidden>
+<h2>保存并重新连接</h2>
+<p>回到小火箭的「HTTPS 解密」，确认显示已信任、开关已打开，点右上角 <strong>✓</strong> 保存。</p>
+<figure><figcaption>小火箭 · 首页示意</figcaption><div class="row">连接<b class="switch" aria-label="开启"></b></div><div class="row">全局路由<b>配置　›</b></div></figure>
+<p>首页选择「配置」模式。已连接时断开再连接一次，然后切回此页。检测通过后，带配对码的页面会自动打开「确认导入」。</p>
+<button class="primary" id="retry">重新检测小火箭</button>
+</article>
+<div class="actions"><button id="prev">‹ 上一步</button><button id="next">下一步 ›</button></div>
+</section>
+<footer>
+<p id="pairNote"></p>
+<details><summary>更新模块与安全提示</summary>更新版在小火箭「配置 → 模块」中点「更新模块」。从固定版切换时先停用旧模块。仅信任自己生成的证书，不要将网关 <code>siri.cw-info.top</code> 加入解密列表。手机无需填写 OpenAI Key。</details>
+</footer>
 <script nonce="__NONCE__">
 const el=id=>document.getElementById(id);
-const fragment=location.hash;
-if(fragment)history.replaceState(null,"","/setup");
+const panel="https://siri-panel.cw-info.top/";
+const compatible=new Set(["ready-2.4.0","ready-2.3.1","ready-2.3.0","ready-2.2.1"]);
+const steps=document.querySelectorAll("article"),tabs=document.querySelectorAll("nav button");
+let step=0;
+function showStep(index){
+ step=index;
+ steps.forEach((article,i)=>{
+  article.hidden=i!==step;
+  if(i===step)tabs[i].setAttribute("aria-current","step");
+  else tabs[i].removeAttribute("aria-current");
+ });
+ el("prev").hidden=step===0;
+ el("next").hidden=step===steps.length-1;
+ el("next").textContent=["已启用，安装证书 ›","已安装，去信任 ›","已信任，去连接 ›"][step]||"";
+}
+tabs.forEach((tab,i)=>tab.onclick=()=>showStep(i));
+el("prev").onclick=()=>showStep(step-1);
+el("next").onclick=()=>showStep(step+1);
+showStep(0);
 el("url").value=el("install").getAttribute("href").split("?module=")[1];
 el("copy").onclick=async()=>{
  try{await navigator.clipboard.writeText(el("url").value);el("copy").textContent="已复制"}
  catch{el("url").select();el("copy").textContent="请长按复制上面的地址"}
 };
-const panel="https://siri-panel.cw-info.top/";
-const valid=/^#pair=p_[a-f0-9]{48}$/.test(fragment);
-const inactive="小火箭没有接管设置页。请确认已连接，且更新版模块已启用。在当前配置中检查 HTTPS 解密及证书信任，解密域名应包含 siri-panel.cw-info.top。点「编译配置」刷新脚本，重连后再检测。";
-function report(text){
- el("result").hidden=false;
- el("result").textContent=text;
+
+// Keep the invitation in this tab's memory only. The gateway enforces expiry from issue time.
+let ticket="",deadline=0,expiry,active,resume;
+function clearTicket(){
+ clearTimeout(expiry);
+ ticket="";
 }
-if(fragment==="#inactive")report(inactive);
-if(valid){
- el("hint").textContent="请在 5 分钟内点下方按钮。检测到新版模块后，会打开本机设置，再点「确认导入」。";
- el("next").href=panel+fragment;
- el("next").hidden=false;
+function expire(){
+ clearTicket();
+ el("pairNote").textContent="配对链接已过期。请在 Mac 管理页生成新二维码，证书无需重装。";
 }
-let checking=false;
-async function probe(open){
- if(checking)return;
- checking=true;
- report("正在检查本机设置页…");
+function readInvite(){
+ const hash=location.hash;
+ if(hash)history.replaceState(null,"","/setup");
+ clearTicket();
+ if(/^#pair=p_[a-f0-9]{48}$/.test(hash)){
+  ticket=hash;
+  deadline=Date.now()+300000;
+  expiry=setTimeout(expire,300000);
+  el("pairNote").textContent="配对码自生成起 5 分钟内有效。请勿刷新，过期后重新扫码即可。";
+ }else{
+  el("pairNote").textContent=hash?"未收到有效配对码，准备好后请重新扫码。":"首次使用可先完成安装，再扫描 Mac 管理页生成的二维码。";
+ }
+}
+function guide(title,hint){
+ el("result").textContent=title;
+ el("hint").textContent=hint;
+ el("ready").hidden=true;
+ el("guide").hidden=false;
+}
+function connected(state){
+ el("result").textContent="已检测到模块 v"+state.slice(6);
+ el("hint").textContent="本机设置页已响应，已跳过安装步骤。";
+ el("guide").hidden=true;
+ el("ready").hidden=false;
+ if(ticket&&Date.now()>=deadline)expire();
+ if(ticket){
+  const destination=panel+ticket;
+  clearTicket();
+  el("pairNote").textContent="";
+  el("message").textContent="正在打开本机设置。点「确认导入」后才会替换原设备授权。";
+  location.replace(destination);
+ }else{
+  el("message").textContent="已配对的手机可直接使用 Siri。首次配对或续期时，请在 Mac 管理页生成二维码并用 iPhone 扫码。";
+ }
+}
+function pause(){
+ clearTimeout(resume);
+ active?.abort();
+ active=null;
+}
+async function probe(){
+ pause();
+ if(document.hidden)return;
  const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),12000);
+ active=controller;
+ const timer=setTimeout(()=>controller.abort(),8000);
+ el("check").disabled=el("retry").disabled=true;
+ el("result").textContent="正在检测小火箭…";
+ el("ready").hidden=true;
  try{
-  // This request carries no pairing ticket or credentials.
+  // Never send the ticket, device credentials or cookies with readiness checks.
   const response=await fetch(panel+"ready",{credentials:"omit",cache:"no-store",redirect:"error",signal:controller.signal});
   if(!response.ok)throw new Error();
   const state=await response.text();
-  if(state==="inactive"){report(inactive);return}
-  if(state==="ready-2.2.1"){
-   report("检测到固定版 v2.2.1，仍可配对。要在小火箭内更新，请按第一步切换一次。");
-   if(open&&valid)location.assign(panel+fragment);
-   return;
-  }
-  if(state!=="ready-2.3.1"&&state!=="ready-2.3.0"){report("设置脚本版本不匹配。更新版请点「更新模块」并重新连接。固定版请先按第一步换成更新版。");return}
-  report("小火箭 v"+state.slice(6)+" 设置脚本已响应。");
-  if(open&&valid)location.assign(panel+fragment);
+  if(active!==controller||document.hidden)return;
+  if(compatible.has(state))connected(state);
+  else if(state==="inactive")guide("尚未检测到模块","请按当前进度选择步骤。切回此页时会自动检测。");
+  else guide("模块版本不兼容","请在小火箭「配置 → 模块」中更新 Siri 模块，重新连接后返回。");
  }catch{
-  report("未能连接 siri-panel.cw-info.top。请检查网络、DNS 和小火箭证书信任状态，在 Safari 中重试。不要跳过证书警告。");
- }finally{clearTimeout(timer);checking=false}
+  if(active===controller&&!document.hidden)guide("无法连接本机设置页","请检查网络、小火箭连接和证书信任。不要跳过证书警告。");
+ }finally{
+  clearTimeout(timer);
+  if(active===controller){
+   active=null;
+   el("check").disabled=el("retry").disabled=false;
+  }
+ }
 }
-el("next").onclick=event=>{event.preventDefault();probe(true)};
-el("check").onclick=()=>probe(false);
+function schedule(){
+ pause();
+ if(!document.hidden)resume=setTimeout(probe,450);
+}
+el("check").onclick=el("retry").onclick=probe;
+document.addEventListener("visibilitychange",schedule);
+window.addEventListener("pagehide",pause);
+window.addEventListener("pageshow",event=>{if(event.persisted)schedule()});
+window.addEventListener("online",schedule);
+window.addEventListener("hashchange",()=>{readInvite();probe()});
+readInvite();
+probe();
 </script></body></html>
