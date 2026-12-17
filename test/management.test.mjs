@@ -7,18 +7,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { management } from "../gateway/manage.mjs";
 import { createGateway } from "../gateway/service.mjs";
+import { fakePng } from "./helpers.mjs";
 import { config } from "../src/mobile.mjs";
 
 test("private administration, verified model, scoped device, expiry, rotation and removal",async t=>{
 	const directory=mkdtempSync(join(tmpdir(),"siri-gateway-"));
 	const user="owner@example.test", origin="https://admin.example.test:9443";
 	let clock=Date.now(), modelCalls=0;
-	const admin=management({directory,user,origin,now:()=>clock,transport:async (url,options)=>{
+	const admin=management({directory,user,origin,imageModel:"gpt-image-2.6-flare",now:()=>clock,transport:async (url,options)=>{
 		assert.equal(options.redirect,"error");
 		assert.equal(url,"https://api.openai.com/v1/models/gpt-5-mini");
 		return Response.json({id:"gpt-5-mini"});
 	}});
-	const server=createGateway({user,admin,profiles:admin.profiles(),transport:async()=>{
+	const server=createGateway({user,admin,profiles:admin.profiles(),transport:async(target,init)=>{
+		if(target.pathname==="/v1/images/generations"){
+			assert.equal(JSON.parse(init.body).model,"gpt-image-2.6-flare");
+			return Response.json({data:[{b64_json:Buffer.from(fakePng(30,20)).toString("base64")}]});
+		}
 		modelCalls++;
 		return Response.json({choices:[{message:{content:"verified"}}]});
 	}});
@@ -107,7 +112,13 @@ test("private administration, verified model, scoped device, expiry, rotation an
 	assert.equal((await claim(valid)).code,403);
 	const disk=readFileSync(join(directory,"device.json"),"utf8");
 	assert(!disk.includes(valid)&&!disk.includes(paired.credential));
+	const generated=await send("/siri/ask",{...pub,"content-type":"application/json","x-siri-client":"2",authorization:"Bearer "+paired.credential},
+		{name:"default",feature:"chat",session:"",draw:true,messages:[{role:"user",parts:[{type:"text",text:"画一张红苹果的插画"}]}]});
+	const image=JSON.parse(generated.text).result.image;
+	assert.equal((await send(image.path,pub)).code,200);
+	assert.equal((await send(image.path,login)).code,404);
 	const second=await issue();
+	assert.equal((await send(image.path,pub)).code,403);
 	assert.equal((await phone(first)).code,403);
 	assert.equal((await phone(second)).code,200);
 	clock+=365*86400_000;

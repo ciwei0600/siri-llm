@@ -17,6 +17,7 @@ function check(condition) {
 function profile(args) {
 	check(args && typeof args.Provider === "string");
 	const cfg = resolveConfig(args);
+	cfg.directDrawing = args.DirectDrawing === true;
 	cfg.plainSystem = args.SystemPrompt || defaultSystemPrompt(false);
 	check(cfg.ok && (!cfg.image || cfg.image.ok));
 	for (const item of [cfg, cfg.image].filter(Boolean)) {
@@ -56,6 +57,18 @@ function modelHeading(provider, model) {
 	const label = model.replace(/^gpt-(\d+(?:\.\d+)*)(?=-|$)/, "GPT-$1")
 		.replace(/-astra(?=-|$)/, " Astra");
 	return "ChatGPT · " + label;
+}
+
+// Managed OpenAI chat cannot combine Astra reasoning with function tools.
+// Only a direct command in this turn can spend image credits. Never use history or a photo.
+function drawingCommand(parts) {
+	if (parts.length !== 1 || parts[0].type !== "text") return false;
+	const text = parts[0].text.trim();
+	if (!text || text.length > 8000 || /[?？]|提示词|提示语|文案|写一段|视频|怎么|如何|不要画|多少钱|收费|教程|代码|步骤|需要多久|[吗呢][。！! ]*$|能不能/.test(text)) return false;
+	const command = text.replace(/^(?:请|麻烦)?你?(?:帮我|给我|替我|帮忙)?\s*/, "");
+	return /^(?:画(?:一?[张幅个只朵匹棵座条头辆艘颗对]|图[，,:： ])|绘制一?[张幅])\s*[^，。！! ]/.test(command)
+		|| /^生成(?:一?[张幅].{0,120}(?:图|画|照片|头像|壁纸)|图片|图像|插画|照片|头像|壁纸)/.test(command)
+		|| /^(?:draw (?:a |an )|generate an image of )\S/i.test(command);
 }
 
 // Never proxy a client-supplied body, header, model name, URL or tool definition.
@@ -134,26 +147,36 @@ export function createGateway({ user, profiles, admin = null, transport = fetch,
 		check(messages.length === 1);
 		if (keep && session) messages = [...(sessions.get(key) ?? []), ...messages];
 		const draw = cfg.image && feature === "chat" && input.draw === true;
-		const system = feature === "compose" ? composeSystem(cfg.composePrompt) : feature === "vision" ? cfg.visionPrompt : draw ? cfg.system : cfg.plainSystem;
+		const sessionId = key.slice(name.length + 1);
+		const parts = messages.at(-1).parts;
+		if (cfg.directDrawing && feature === "chat" && drawingCommand(parts)) {
+			if (!draw) return { session:sessionId, text:"请在小火箭的 Siri 本机设置页勾选「允许绘图」，点「验证并保存」后再试。" };
+			return generateImage(parts[0].text.trim(), {session:sessionId,text:"图片已生成"}, AbortSignal.timeout(95000));
+		}
+		const useTools = draw && !cfg.directDrawing;
+		const system = feature === "compose" ? composeSystem(cfg.composePrompt) : feature === "vision" ? cfg.visionPrompt : useTools ? cfg.system : cfg.plainSystem;
 		const request = buildRequest(cfg, system + "\n\n" + describeNow(), messages, {
-			tools: draw ? [IMAGE_TOOL] : undefined, serverTools: feature === "chat" ? cfg.serverTools : undefined,
+			tools: useTools ? [IMAGE_TOOL] : undefined, serverTools: feature === "chat" ? cfg.serverTools : undefined,
 		});
 		const signal = AbortSignal.timeout(Math.min(cfg.timeout, 95) * 1000);
 		if (cfg.provider === "openai") request.body = JSON.stringify({...JSON.parse(request.body),store:false});
 		const reply = await upstream(transport, request, cfg, signal);
 		check(generation === current);
-		const result = { session: key.slice(name.length + 1), text: reply.text.trim() };
+		const result = { session: sessionId, text: reply.text.trim() };
 		const tool = reply.toolCalls.find(item => item.name === IMAGE_TOOL.name);
-		if (draw && tool) {
-			const prompt = tool.arguments?.prompt;
+		if (useTools && tool) await generateImage(tool.arguments?.prompt, result, signal);
+
+		async function generateImage(prompt, output, timeout) {
 			check(typeof prompt === "string" && prompt.length > 0 && prompt.length <= 8000);
-			const { b64 } = await upstream(transport, buildImageRequest(cfg.image, prompt), cfg.image, signal, true);
+			const image = cfg.directDrawing ? {...cfg.image,extra:{...cfg.image.extra,quality:"low",complexity:"low",n:1}} : cfg.image;
+			const { b64 } = await upstream(transport, buildImageRequest(image, prompt), image, timeout, true);
 			check(generation === current && typeof b64 === "string");
 			const bytes = Buffer.from(b64, "base64");
 			const {mime, ext, width, height} = inspectImage(bytes);
-			result.image = { path: "/siri/image/" + id() + "." + ext, width, height, prompt };
-			images.put(result.image.path, { mime, bytes, isPublic });
-			result.text ||= "图片已生成";
+			output.image = { path: "/siri/image/" + id() + "." + ext, width, height, prompt };
+			images.put(output.image.path, { mime, bytes, isPublic });
+			output.text ||= "图片已生成";
+			return output;
 		}
 		check(result.text && result.text.length <= 100_000);
 		if (feature === "compose") Object.assign(result, splitCompose(result.text));
@@ -210,7 +233,7 @@ export function createGateway({ user, profiles, admin = null, transport = fetch,
 		try {
 			const input = JSON.parse(await read(req, 4_500_000));
 			if (req.url === "/siri/clear") { clear(); return send(200,{ok:true}); }
-			if (req.url === "/siri/status") return send(200,{ok:true, names:[...models.keys()],historySeconds});
+			if (req.url === "/siri/status") return send(200,{ok:true, names:[...models.keys()],historySeconds,drawing:[...models].filter(([,cfg])=>cfg.image).map(([name])=>name)});
 			if (req.url !== "/siri/ask") return send(404,{ok:false});
 			if (!models.size) return send(503,{ok:false,code:"model_unconfigured"});
 			const result = await ask(input,isPublic);

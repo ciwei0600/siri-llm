@@ -14,7 +14,7 @@ const grant = digest => ({digest,grantId:randomBytes(16).toString("hex"),persist
 
 // For a dedicated single-user deployment only. The admin host is served exclusively
 // through Tailscale Serve. Client-supplied identity headers are removed at public ingress.
-export function management({directory, origin, user, transport = fetch, now = Date.now}) {
+export function management({directory, origin, user, imageModel = "", transport = fetch, now = Date.now}) {
 	if (!directory || new URL(origin).origin !== origin || !origin.startsWith("https://") || !user) throw new Error();
 	const csrf = randomBytes(32).toString("hex");
 	const load = name => existsSync(join(directory,name)) ? JSON.parse(readFileSync(join(directory,name),"utf8")) : null;
@@ -25,7 +25,10 @@ export function management({directory, origin, user, transport = fetch, now = Da
 	}
 	let provider = load("provider.json");
 	let device = load("device.json");
-	const profiles = () => provider ? {default:provider} : {};
+	if (imageModel && imageModel !== "gpt-image-2.6-flare") throw new Error("Invalid managed drawing model");
+	const profiles = () => provider ? {default:imageModel ? {
+		...provider, ImageProvider:"openai", ImageModel:imageModel, DirectDrawing:true,
+	} : provider} : {};
 	const validDigest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 	// Preserve only an unexpired legacy device. Never issue a new bearer during migration.
 	if (validDigest(device?.digest) && Number.isSafeInteger(device.until) && device.until > now()
@@ -65,7 +68,7 @@ export function management({directory, origin, user, transport = fetch, now = Da
 		res.end(setupPage.replaceAll("__NONCE__",nonce));
 	}
 	function status() {
-		return {configured:Boolean(provider), model:provider?.OpenAIModel || "gpt-5-mini",
+		return {configured:Boolean(provider), imageModel:provider ? imageModel : "", model:provider?.OpenAIModel || "gpt-5-mini",
 			grantId:active()?device.grantId:null, gateway:publicOrigin,pendingUntil:pending?.until > now()?pending.until:0};
 	}
 	let busy = false;

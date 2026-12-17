@@ -84,7 +84,7 @@ input[type=checkbox]{float:right;width:1.3rem;height:1.3rem;accent-color:#007669
 <label>设备凭证<input type="password" id="device" autocomplete="off" placeholder="sr_…" spellcheck="false"></label>
 <small>公网入口使用。小火箭将保存此凭证，可在 Mac 管理页撤销。</small></section>
 <section>${switches.map((s,i)=>'<label><input type="checkbox" id="'+s+'">'+labels[i]+'</label>').join("")}
-<small>关闭后本地拦截。续聊还需要网关开启，最多保留十分钟。绘图暂存不超过一分钟。</small></section>
+<small>绘图会额外计费。开启后说「问千问，帮我画一张红苹果的插画」。图片暂存不超过一分钟。续聊需网关开启，最多保留十分钟。</small></section>
 <button id="test">检查网关</button><button id="save">验证并保存</button><p role="status" id="status"></p>
 <section><button id="clear">清除网关缓存</button><button id="forget">清除本机配置</button><button id="legacy">清除旧版数据</button></section>
 <script nonce="${token}">(${pageClient.toString()})("${token}")</script></html>`;
@@ -133,6 +133,8 @@ async function route() {
 	if (Array.isArray(status.names) && !status.names.length) return json("授权已验证，请在 Mac 管理页先配置模型。",prev);
 	if (!Array.isArray(status.names) || !status.names.includes(value.name)) throw new Error();
 	if (op === "save") save(value);
-	return json((op === "save" ? "已保存。" : "网关可用，未调用模型。") + " 续聊时限 " + Number(status.historySeconds) + " 秒。",value);
+	const draw = !value.draw ? "绘图已关闭。" : !Array.isArray(status.drawing) ? "" :
+		status.drawing.includes(value.name) ? "已配置绘图模型。" : "网关尚未配置绘图模型。";
+	return json((op === "save" ? "已保存。" : "网关可用，未调用模型。") + draw + " 续聊时限 " + Number(status.historySeconds) + " 秒。",value);
 }
 route().catch(() => finish(403,"面板不可用或授权过期，操作已停止。"));

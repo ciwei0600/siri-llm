@@ -272,3 +272,28 @@ test("settings host is resolvable separately and its probe never issues credenti
 	assert.equal((await s.run("web",{method:"GET",url:"https://siri.cw-info.top/ready"})).status,403);
 	assert.equal((await s.panel("pair",{ticket:"p_"+"f".repeat(48)},{origin:"https://siri.cw-info.top"})).status,403);
 });
+
+test("managed drawing uses one image request only for an enabled command and keeps Astra chat tool-free",async t=>{
+	const profile={...openai,OpenAIModel:"gpt-6.3-astra",ImageModel:"gpt-image-2.6-flare",DirectDrawing:true};
+	const s=await setup(t,{profiles:{default:profile}});
+	const draw=()=>s.request(siriBody("问千问，帮我画一张白底红苹果的插画"));
+	await s.save({});
+	assert.match((await draw()).body,/允许绘图/);
+	assert.equal(s.modelCalls.length,0);
+	await s.save({draw:true});
+	for(const text of ["生成一段关于绘画的演讲稿","怎么画一张苹果的图？","画一张苹果的图需要多少钱","画一张图的提示词","你好"]){
+		assert.match((await s.request(siriBody(text))).body,/网关回答/);
+		const {target,init}=s.modelCalls.at(-1);
+		assert.equal(target.pathname,"/v1/chat/completions");
+		assert.equal(JSON.parse(init.body).tools,undefined);
+	}
+	s.reply=()=>Response.json({data:[{b64_json:png}]});
+	assert.match((await draw()).body,/image_generator_image/);
+	assert.equal(s.modelCalls.length,6);
+	const {target,init}=s.modelCalls.at(-1);
+	assert.equal(target.href,"https://api.openai.com/v1/images/generations");
+	assert.deepEqual(JSON.parse(init.body),{model:"gpt-image-2.6-flare",prompt:"画一张白底红苹果的插画",n:1,quality:"low",complexity:"low",output_format:"jpeg"});
+	s.reply=()=>new Response("do not expose this",{status:401});
+	assert.match((await draw()).body,/停止/);
+	assert.equal(s.modelCalls.length,7);
+});

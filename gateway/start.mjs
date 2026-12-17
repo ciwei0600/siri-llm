@@ -5,7 +5,7 @@ import { createGateway } from "./service.mjs";
 try {
 	const env = process.env;
 	const admin = env.SIRI_ADMIN_ORIGIN ? management({
-		directory:env.STATE_DIRECTORY, origin:env.SIRI_ADMIN_ORIGIN, user:env.SIRI_ACCESS_USER,
+		directory:env.STATE_DIRECTORY, imageModel:env.SIRI_IMAGE_MODEL, origin:env.SIRI_ADMIN_ORIGIN, user:env.SIRI_ACCESS_USER,
 	}) : null;
 	const profiles = admin ? admin.profiles() : env.SIRI_CONFIG ? JSON.parse(readFileSync(env.SIRI_CONFIG, "utf8")) : {
 		default: { Provider:"openai", OpenAIKey: env.OPENAI_API_KEY, OpenAIModel: env.SIRI_MODEL },

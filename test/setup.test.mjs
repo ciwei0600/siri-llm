@@ -25,7 +25,7 @@ function wizard(hash=invite){
 }
 
 test("compatible panels open confirmation only after a credential-free probe",async()=>{
-	for(const version of ["2.2.1","2.3.0","2.3.1","2.4.0","2.4.1"]){
+	for(const version of ["2.2.1","2.3.0","2.3.1","2.4.0","2.4.1","2.5.0"]){
 		const w=wizard();
 		assert.deepEqual(w.destinations,[]);
 		const {url,options,reply}=w.requests[0];

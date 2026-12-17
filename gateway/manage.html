@@ -19,6 +19,7 @@ output{font-weight:600}code{overflow-wrap:anywhere}
 <div id="message" role="status">正在读取状态…</div>
 <section><h2>1　连接 OpenAI</h2>
 <p>密钥只存放在服务器。验证时会读取指定模型的信息，不会提交对话。需要该密钥有读取模型的权限。</p>
+<p id="drawing"></p>
 <label>模型名<input id="model" autocomplete="off" maxlength="100"></label>
 <label>专用 OpenAI API Key<input id="key" type="password" autocomplete="new-password" placeholder="sk-…" spellcheck="false"></label>
 <button id="modelSave">验证并保存</button><button id="disable" class="danger">移除密钥</button></section>
@@ -104,6 +105,7 @@ async function send(action){
   if(d.pairing)display(d);
   el("cancel").hidden=!d.pendingUntil;
   el("model").value=d.model;
+  el("drawing").textContent=d.imageModel?"绘图模型 "+d.imageModel+" · 按次计费。请在手机勾选「允许绘图」，再说「帮我画一张……」。":"网关未配置绘图模型。";
 
   say(d.configured?"已配置模型 "+d.model+"。请用无敏感信息的问题验证实际问答。":"尚未配置模型，问答已关闭。");
   updateGrant(d);
