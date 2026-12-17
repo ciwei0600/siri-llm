@@ -1,95 +1,29 @@
-<p align="center">
-  <img src="icons/siri-llm.png" width="180" alt="Siri 大模型图标">
-</p>
+# Siri 大模型 · 小火箭专版
 
-<h1 align="center">Siri 大模型</h1>
+[English](README.en.md) · [配置网关与手机](docs/USAGE.md) · [开发与验证](docs/DEVELOPMENT.md) · [SHA-256](SHA256SUMS)
 
-<p align="center">
-  <a href="https://t.me/SurgeCommunity"><img src="https://img.shields.io/badge/Surge-%E6%94%AF%E6%8C%81-orange?style=flat-square" alt="Surge"></a>
-  <a href="https://t.me/Loon0x00"><img src="https://img.shields.io/badge/Loon-%E6%94%AF%E6%8C%81-blue?style=flat-square" alt="Loon"></a>
-  <a href="https://t.me/egern_app"><img src="https://img.shields.io/badge/Egern-%E6%94%AF%E6%8C%81-0d9488?style=flat-square" alt="Egern"></a>
-  <a href="https://t.me/QuanXApp"><img src="https://img.shields.io/badge/Quantumult%20X-%E6%94%AF%E6%8C%81-brightgreen?style=flat-square" alt="Quantumult X"></a>
-  <a href="https://t.me/StashFans"><img src="https://img.shields.io/badge/Stash-%E6%94%AF%E6%8C%81-purple?style=flat-square" alt="Stash"></a>
-  <a href="https://t.me/ShadowrocketApp"><img src="https://img.shields.io/badge/Shadowrocket-%E6%94%AF%E6%8C%81-red?style=flat-square" alt="Shadowrocket"></a>
-</p>
+**v2.0.0 仅支持 Shadowrocket，需要自托管、带身份验证的 HTTPS 网关。** 手机只保存网关地址、配置名、开关和短时面板令牌。模型 API Key 由网关保管。保留 Siri 对话、写作、视觉问答、短时文字续聊和内嵌图片生成。
 
-<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+## 使用顺序
 
-## 来源与本仓库改动
+1. 先按[网关说明](docs/USAGE.md)配置 Node.js 服务和可信身份入口。请确认开着小火箭时仍能连接该网关。本仓库不提供共享服务。
+2. 禁用旧版模块。若曾填过正式密钥，请先轮换，安装后可在面板确认清除旧版已知数据。
+3. 复制[小火箭 v2.0.0 固定版模块](https://raw.githubusercontent.com/ciwei0600/siri-llm/9e68a5b404a289b9e7b070eba1f51e69c92525c9/Siri.LLM.shadowrocket.sgmodule)链接，在小火箭「配置 → 模块 → ＋」导入。开启 HTTPS 解密，仅信任本机生成的证书。
+4. 在 Safari 打开 `https://siri-llm.invalid/`，输入自己的 HTTPS 网关根地址和配置名（默认 `default`）。验证并保存后，先用无敏感信息的问题试用。
 
-本仓库独立维护，保留 [SirilLM/siri-llm](https://github.com/SirilLM/siri-llm) 的 Git 历史。原作者为 **baby（Yu9191）**，基于 [v1.7.0 · d428f19](https://github.com/SirilLM/siri-llm/tree/d428f19f56bf3b55dd7b9934a83a5f61dbcf7c18)。沿用 [MIT 许可证](LICENSE)，保留 [NOTICE](NOTICE) 和[第三方许可](licenses/NSNanoCat-util.txt)。
+**真机验证尚未完成。** 模拟环境、浏览器和本地网关测试无法保证 iOS 的域名解析、脚本执行和网络共存情况。脚本没有被执行时，系统仍可能使用原服务。敏感内容请在确认实际数据流前避免使用。
 
-本次仅补充中英文来源与变更说明、[安全审查报告](反思/2026-12-17/gpt/安全审查.md)、[SHA-256 校验清单](反思/2026-12-17/gpt/SHA256SUMS)及维护说明。源码、生成脚本、五份代理配置、依赖和测试均与上游一致。尚未修复风险或发布新版本。
+## 来源和改动
 
-> [!WARNING]
-> 下方安装链接及模块内的脚本地址均指向上游可变的 `main` 分支。本次审查仅覆盖上述提交。模块会在本地保存密钥和会话，建议避免在手机端填写生产密钥。
+原作者 **baby（Yu9191）**。本仓库由 ciwei0600 独立维护，基于 [SirilLM/siri-llm v1.7.0](https://github.com/SirilLM/siri-llm/tree/d428f19f56bf3b55dd7b9934a83a5f61dbcf7c18)，保留上游 Git 历史、[MIT 许可](LICENSE)、[NOTICE](NOTICE) 和[原贡献记录](https://github.com/SirilLM/siri-llm/blob/d428f19f56bf3b55dd7b9934a83a5f61dbcf7c18/README.md#致谢)。[原版使用前审查](反思/2026-12-17/gpt/安全审查.md)只对应原始快照。
 
-## 上游使用说明
+| 本次改动 | v2.0.0 行为 |
+| --- | --- |
+| 精简客户端 | 只发布一份小火箭模块和两个 WebView 脚本，移除其他客户端适配及旧代理工具库 |
+| 固定代码来源 | 模块和[两个脚本](https://github.com/ciwei0600/siri-llm/tree/80f97e649ea7b2bd856080cfa6da5adb90a160e0/dist)均指向本仓库的完整提交。升级需主动更换链接 |
+| 密钥与设置 | 停用旧千问账号页和余额改写，取消手机端输入 API Key、配置任意上游及额外请求头。用网关配置名选择模型 |
+| 减少数据 | 仅提交当前问题，照片默认关闭。旧对话和图片不写入手机脚本存储。网关仅在双端允许时短暂记忆文字，支持主动清除 |
+| 请求失败 | 脚本收到关闭项、错误数据或调用失败后本地结束。对外只返回通用错误，不回显上游原文 |
+| 外部请求 | 手机使用 HTTPS 网关。模型目标由网关预设，禁止跟随重定向和下载模型指定的图片链接。网关只在回环地址监听 |
 
-Surge、Loon、Quantumult X、Stash、Shadowrocket 通用：把 Siri 的通用问答和画图改成用你自己的大模型，不需要服务器。
-
-写作工具的「撰写」和视觉智能也一并接管，每一项都能单独开关，关掉的原样交给千问。
-支持 Grok、Claude、GPT、Gemini、DeepSeek，以及 OpenAI 兼容和 Claude 格式的中转，还能添加自己的服务商。
-Responses、Claude 格式和 DeepSeek 可以打开联网搜索，回答附来源卡片。
-
-## 打开方法
-
-装好并开启 MITM 后，打开 iOS 设置 → 千问 → 反馈与申诉，浏览器会直接打开设置面板。
-模型、密钥、提示词和每一项开关都在里面改，Surge、Loon、Stash 也可以在模块 / 插件 / 覆写参数里填。
-
-## 安装（跟随上游 main）
-
-先开启 MITM 并信任证书，再按你用的工具安装。
-
-### Surge/Egern 模块
-
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.sgmodule
-
-### Loon 插件
-
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.lpx
-
-### Quantumult X 远程重写
-
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.quanx.conf
-
-### Stash 覆写
-
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.stoverride
-
-覆写参数需要 Stash 5.0 及以上。
-
-### Shadowrocket 模块
-
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.shadowrocket.sgmodule
-
-脚本用 WebView 引擎，需要 Shadowrocket 2.2.78 及以上。
-
-Surge 和 Stash 的脚本默认一天更新一次，想马上用新版，在工具里手动更新。
-
-参数、画图、自定义服务商等见[使用说明](docs/USAGE.md)，自己构建见[开发说明](docs/DEVELOPMENT.md)。
-
-> 真机验证过：Surge 和 Loon 的文字回答，视觉智能；续聊和 Gemini 画图的写法由 [@Rabbit-Spec](https://github.com/Rabbit-Spec) 在 iOS 和 Mac 上测试过；Quantumult X 的远程重写导入由 [@macdaox](https://github.com/macdaox) 在真机上测试过。
-> 其余画图、联网搜索、写作工具、账号名，Quantumult X 导入之后的运行，以及 Stash 没在真机上用过，依据抓包、官方文档和自动测试编写；设置面板换了新界面，还没有在真机上看过。
-> Shadowrocket 没有官方的模块文档，写法依据官方更新日志和 [@lijedi](https://github.com/lijedi) 在真机上跑通的配置，整套脚本没在小火箭上用过。
-
-## 免责声明
-
-本项目仅供学习交流使用，请在合法合规的前提下使用。
-与千问及其关联公司无关，使用产生的任何后果由使用者自行承担。
-
-## License
-
-[MIT license](LICENSE)
-
-脚本里打包了 [@nsnanocat/util](https://github.com/NSNanoCat/util)（Apache-2.0），见 [NOTICE](NOTICE)。
-
-## 致谢
-
-- [@Rabbit-Spec](https://github.com/Rabbit-Spec)：提交了续聊、Gemini 原生画图和断流重试的修复，重做了设置面板的界面，并在 iOS 和 Mac 上测试。
-- [@macdaox](https://github.com/macdaox)：提交了 Quantumult X 远程重写导入报错的修复（去掉配置文件的段头），并在真机上测试。
-- [@leozvc](https://github.com/leozvc)：提交了 Shadowrocket 的支持（专用模块、存储删除和平台识别）。
-- [@lijedi](https://github.com/lijedi)：提供了小火箭真机跑通文字问答的配置（WebView 引擎、读请求体），脚本引擎的写法参照了它。
-- [@shine1973](https://github.com/shine1973)：提交了 DeepSeek 联网搜索和来源引用卡片的实现。
-- [@flipped0119](https://github.com/flipped0119)：提交了中转的 Responses 格式、Responses 与 Claude 格式的联网搜索，以及 gpt-image 画图默认 JPEG，并在自己的中转上测试。
-- [@imbbbbb](https://github.com/imbbbbb)：提供了情感支持和精神鼓励。
+本地验证共 160 项通过、0 项失败，4 项因缺少脱敏真机样本跳过。测试使用模拟小火箭接口与模型响应，已验证手机宽度下的浏览器面板。没有进行真实模型付费调用。
