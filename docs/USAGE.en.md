@@ -1,4 +1,6 @@
-# Shadowrocket setup · v2.3.0
+# Shadowrocket setup · v2.3.1
+
+Chat and vision answers start with the model reported by the API for that response, such as `ChatGPT · GPT-6.3 Astra`. Missing, malformed or conflicting model IDs leave the answer unlabelled. The system footer stays unchanged. Paired v2.3.0 clients receive the heading as soon as the gateway is upgraded.
 
 An iPhone using the public HTTPS endpoint needs only Shadowrocket. Administration uses a private network on the server and Mac. The bundled domain is for the instance owner only. For a separate deployment, replace the domain in the client, management code, tests and proxy templates, then rebuild and pin both scripts and the module. See [deployment notes](DEVELOPMENT.md#部署双入口网关).
 
