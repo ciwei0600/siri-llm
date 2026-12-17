@@ -1,13 +1,8 @@
-# Siri-LLM 审查副本
+# Siri-LLM for Shadowrocket
 
-本仓库保留 [SirilLM/siri-llm](https://github.com/SirilLM/siri-llm) 的 Git 历史、MIT 许可证、NOTICE 和第三方许可。基线与已做改动见 [README](README.md)。
+仅维护小火箭。上游为 [SirilLM/siri-llm](https://github.com/SirilLM/siri-llm)，保留 Git 历史、MIT 许可、NOTICE 和原作者署名。
 
-## 架构与运行
-
-- 五种代理配置匹配请求，加载 dist 中的 JavaScript。源码入口在 src/*.entry.mjs，构建由 build.mjs 和 bundle-options.mjs 完成。代理工具提供网络和存储能力。
-- 使用 Node.js 22 和 npm。用 `npm ci --ignore-scripts` 安装锁定依赖，`npm test` 运行测试。构建会覆盖生成文件，建议在临时副本按 [开发说明](docs/DEVELOPMENT.md) 执行。
-- 本副本没有部署服务器或自有域名。现有配置仍读取上游 main，使用前先看 [审查报告](反思/2026-12-17/gpt/安全审查.md)。
-
-## 维护
-
-保留上游署名和许可证。每次同步记录完整提交、脚本来源、功能差异、验证结果及真机覆盖情况。禁止提交真实密钥、证书私钥、原始抓包或私人对话。纯文档改动保留上游版本号。
+- 手机运行两个 WebView 脚本。问答只向已确认的 HTTPS 网关提交当前问题。设置页由小火箭在保留域名本地响应。禁止把服务商密钥、对话或图片写进手机持久化存储，禁止错误放行。
+- Node.js 22.12+ 的网关使用服务端配置，默认仅监听回环接口。生产入口必须是可信的身份验证反向代理。仓库没有预设生产服务器或域名。不要提交真实密钥、私有配置、原始抓包或日志。
+- 构建、测试、发布和完整性校验见 [开发说明](docs/DEVELOPMENT.md)。先提交已验证的脚本，随后使用其完整 SHA 生成小火箭模块，再固定模块下载地址。发布后核对远端字节与校验和。
+- 上游同步时复查隐私边界。记录实际修改、测试结果和未覆盖的真机项目。

@@ -1,58 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_ACCOUNT_TEXT, IMAGE_PROVIDERS, TIMEOUT, defaultSystemPrompt, maskKey, normalizeRelayURL, parseArgument, resolveConfig, resolveImageConfig } from "../src/config.mjs";
+import { DEFAULT_ACCOUNT_TEXT, IMAGE_PROVIDERS, TIMEOUT, defaultSystemPrompt, maskKey, normalizeRelayURL, resolveConfig, resolveImageConfig } from "../src/config.mjs";
 import { DEFAULT_COMPOSE_PROMPT } from "../src/compose.mjs";
 import { DEFAULT_VISION_PROMPT } from "../src/vision.mjs";
 import { ANTHROPIC_WEB_TOOLS, DEEPSEEK_WEB_TOOLS, RESPONSES_WEB_TOOLS, resolveProviderName } from "../src/providers.mjs";
-import { argString } from "./helpers.mjs";
-
-test("parseArgument：值里可以放 & = % + 这些字符，不会被截断", () => {
-	const system = "回答不要超过100%，1+1=2 & 别的";
-	const args = parseArgument(argString({ Provider: "claude", ClaudeKey: "sk-ant-abc==", SystemPrompt: system, LogLevel: "INFO" }));
-	assert.equal(args.Provider, "claude");
-	assert.equal(args.ClaudeKey, "sk-ant-abc==");
-	assert.equal(args.SystemPrompt, system);
-	assert.equal(args.LogLevel, "INFO");
-});
-
-test("parseArgument：空值、Surge 把默认值引号带进来的 \"\"值\"\" 写法、未替换的占位符", () => {
-	const args = parseArgument('A=""""&B=""grok""&C="{{{C}}}"&D="  带空格  "&E=""');
-	assert.equal(args.A, "");
-	assert.equal(args.E, "");
-	assert.equal(args.B, "grok");
-	assert.equal(args.C, "");
-	assert.equal(args.D, "带空格");
-});
-
-test("parseArgument：账号名模板里的单层花括号和中点不会被当成占位符", () => {
-	assert.equal(parseArgument(argString({ AccountText: "{model} · {balance}" })).AccountText, "{model} · {balance}");
-});
-
-test("parseArgument：没有引号的写法、对象形式、空输入", () => {
-	assert.deepEqual(parseArgument("Provider=grok&GrokKey=abc"), { Provider: "grok", GrokKey: "abc" });
-	assert.deepEqual(parseArgument({ Provider: "grok", n: 5, x: null }), { Provider: "grok", n: "5", x: "" });
-	assert.deepEqual(parseArgument(undefined), {});
-	assert.deepEqual(parseArgument(""), {});
-	assert.deepEqual(parseArgument({ on: true, off: false }), { on: "1", off: "0" }, "对象里的开关变成 1 / 0");
-});
-
-test("parseArgument：Stash 的 JSON 文本——字符串原样，开关 true / false 变成 1 / 0，数字变文字，null 变空", () => {
-	const text = '{"Provider":"relay","RelayKey":"a=b&c","EnableChat":true,"EnableVision":false,"MaxTokens":"","Timeout":60,"Policy":null}';
-	assert.deepEqual(parseArgument(text), { Provider: "relay", RelayKey: "a=b&c", EnableChat: "1", EnableVision: "0", MaxTokens: "", Timeout: "60", Policy: "" });
-	assert.equal(parseArgument('  {"A":"前面有空白"}').A, "前面有空白");
-	assert.equal(parseArgument('{"S":"引号 \\" 换行\\n 反斜杠 \\\\ 花括号 {{{X}}} 后面"}').S, '引号 " 换行\n 反斜杠 \\ 花括号 {{{X}}} 后面');
-	assert.equal(parseArgument('{"S":"{{{S}}}"}').S, "", "未替换的占位符照旧当作空");
-});
-
-test("parseArgument：Stash 没把参数代进去（模板原样留着）、JSON 不完整、不是对象，都当作没有参数", () => {
-	assert.deepEqual(parseArgument('{"Provider":${args.Provider|json},"EnableChat":${args.EnableChat|json}}'), {});
-	assert.deepEqual(parseArgument('{"Provider":"grok"'), {});
-	assert.deepEqual(parseArgument('{"RelayKey":"a=b&c=d"'), {}, "解不开的 JSON 里有 = 和 & 也不当成 a=1&b=2 去拆");
-	assert.deepEqual(parseArgument("{}"), {});
-	assert.deepEqual(parseArgument("[1,2]"), {});
-	assert.deepEqual(parseArgument("null"), {});
-});
-
 test("resolveProviderName：别名与不区分大小写，原型链名称不能蒙混", () => {
 	assert.equal(resolveProviderName(" GPT "), "openai");
 	assert.equal(resolveProviderName("xAI"), "grok");
@@ -174,7 +125,7 @@ test("resolveConfig：Provider 填错时给出可选项；密钥前面多写的 
 test("resolveConfig：中转的地址规范化、格式、可以不填密钥", () => {
 	assert.equal(resolveConfig({ Provider: "relay", RelayURL: "https://api.example.com", RelayModel: "m" }).baseURL, "https://api.example.com/v1");
 	assert.equal(resolveConfig({ Provider: "relay", RelayURL: "https://api.example.com/", RelayModel: "m" }).baseURL, "https://api.example.com/v1");
-	assert.equal(resolveConfig({ Provider: "relay", RelayURL: "http://1.2.3.4:3100/v1/", RelayModel: "m" }).baseURL, "http://1.2.3.4:3100/v1");
+	assert.equal(resolveConfig({ Provider: "relay", RelayURL: "http://1.2.3.4:3100/v1/", RelayModel: "m" }).ok, false);
 	assert.equal(resolveConfig({ Provider: "relay", RelayURL: "https://x.com/api/paas/v4", RelayModel: "m" }).baseURL, "https://x.com/api/paas/v4");
 
 	const ok = resolveConfig({ Provider: "relay", RelayURL: "https://api.example.com/v1", RelayModel: "gpt-4o" });
@@ -308,11 +259,6 @@ test("创作提示词：不填用内置的，填了用填的；和对话的系�
 	assert.deepEqual([onlySystem.system, onlySystem.composePrompt], ["对话提示词", DEFAULT_COMPOSE_PROMPT]);
 	const onlyCompose = resolveConfig({ GrokKey: "k", ComposePrompt: "创作提示词" });
 	assert.deepEqual([onlyCompose.system, onlyCompose.composePrompt], [defaultSystemPrompt(false), "创作提示词"]);
-});
-
-test("创作提示词：从模块参数里读出来，引号包着、两端有空白也行", () => {
-	const args = parseArgument(argString({ Provider: "grok", GrokKey: "k", ComposePrompt: "  你是写手，写短一点 & 别啰嗦  " }));
-	assert.equal(resolveConfig(args).composePrompt, "你是写手，写短一点 & 别啰嗦");
 });
 
 test("视觉智能提示词：不填用内置的，填了用填的；和对话、创作的提示词互不影响", () => {

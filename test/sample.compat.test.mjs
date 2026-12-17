@@ -9,7 +9,7 @@ import { joinDeltas, parseFrames } from "./helpers.mjs";
  *   SIRI_SAMPLE        普通文字回答的响应
  *   SIRI_IMAGE_SAMPLE  画图回答的响应
  *   SIRI_COMPOSE_SAMPLE  写作工具「撰写」的响应
- *   SIRI_VISION_HAR    视觉智能（相机识图）的抓包（Surge 导出的 HAR 文件）
+ *   SIRI_VISION_HAR    视觉智能（相机识图）的抓包（导出的 HAR 文件）
  * 比较「事件顺序 + 每个事件载荷的键结构」，不比较具体的 id / 时间 / 文本。
  */
 const DELTA = "session.response.choices[].items[].message.content[].text.value.delta";
@@ -66,7 +66,7 @@ test("创作回答：事件顺序与载荷结构和真实样本一致，JSON 正
 });
 
 test("视觉智能回答：事件顺序（不含网页引用）与载荷结构和真实抓包一致，JSON 的键、开头和结束时的 model 也一样", { skip: !process.env.SIRI_VISION_HAR && "未设置 SIRI_VISION_HAR" }, () => {
-	// 抓包文件是 Surge 导出的 HAR；响应体在第一条记录里
+	// 抓包文件是 导出的 HAR；响应体在第一条记录里
 	const har = JSON.parse(readFileSync(process.env.SIRI_VISION_HAR, "utf8"));
 	const real = parseFrames(har.log.entries[0].response.content.text).filter(frame => !frame.event.includes("annotations"));
 	// 真实回答带网页引用（annotations），我们不带：只比较其余的结构

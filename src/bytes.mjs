@@ -1,5 +1,5 @@
 /**
- * 字节与 base64、图片格式识别。不依赖 atob / btoa / Buffer / TextDecoder，Surge 的各个脚本引擎里都能用。
+ * 字节与 base64、图片格式识别。不依赖 atob / btoa / Buffer / TextDecoder，Shadowrocket 的各个脚本引擎里都能用。
  */
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

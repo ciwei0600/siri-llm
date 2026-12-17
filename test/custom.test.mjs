@@ -135,15 +135,15 @@ test("resolveCustom：Azure——地址整理成资源地址，api-version 从�
 test("resolveCustom：失败时给出原因——不存在、地址没填或不合规矩、模型没填（Azure 说「部署名」）；失败的结果里仍带着名字和模型，面板能显示", () => {
 	const gone = resolveCustom({ CustomIds: "x9y8z7" }, "ab12cd");
 	assert.equal(gone.ok, false);
-	assert.equal(gone.error, "找不到这个自定义服务商，可能已经删掉了。请在设置面板的「模型」页重新选一家。");
+	assert.equal(gone.error, "找不到这个自定义服务商，可能已经删掉了。请检查网关配置。");
 	assert.equal(gone.provider, "custom:ab12cd");
 	assert.equal(gone.label, "自定义服务商");
 
 	const noURL = resolveCustom(profile({ Name: "甲", Model: "m" }), "ab12cd");
-	assert.equal(noURL.error, "甲 的地址没填，或不是以 http:// 或 https:// 开头。");
+	assert.equal(noURL.error, "甲 的地址没填，或不是以 https:// 开头。");
 	assert.equal(noURL.label, "甲");
-	assert.equal(resolveCustom(profile({ Name: "甲", URL: "relay.test/v1", Model: "m" }), "ab12cd").error, "甲 的地址没填，或不是以 http:// 或 https:// 开头。");
-	assert.equal(resolveCustom(profile({ Name: "甲", Format: "azure", URL: "ftp://x", Model: "m" }), "ab12cd").error, "甲 的地址没填，或不是以 http:// 或 https:// 开头。");
+	assert.equal(resolveCustom(profile({ Name: "甲", URL: "relay.test/v1", Model: "m" }), "ab12cd").error, "甲 的地址没填，或不是以 https:// 开头。");
+	assert.equal(resolveCustom(profile({ Name: "甲", Format: "azure", URL: "ftp://x", Model: "m" }), "ab12cd").error, "甲 的地址没填，或不是以 https:// 开头。");
 
 	const noModel = resolveCustom(profile({ Name: "甲", URL: "https://r.test" }), "ab12cd");
 	assert.equal(noModel.error, "甲 的模型名称没填。");
@@ -162,11 +162,11 @@ test("normalizeAzureURL：只留资源地址；多写的 /openai、/openai/v1、
 		["https://r.openai.azure.com/openai/deployments/gpt4/chat/completions", "https://r.openai.azure.com", DEFAULT_AZURE_VERSION],
 		["https://r.openai.azure.com/openai/deployments/gpt4/chat/completions?api-version=2024-06-01", "https://r.openai.azure.com", "2024-06-01"],
 		["https://r.openai.azure.com?foo=1&api-version=2025-03-01-preview&bar=2", "https://r.openai.azure.com", "2025-03-01-preview"],
-		["http://127.0.0.1:8080/azure", "http://127.0.0.1:8080/azure", DEFAULT_AZURE_VERSION],
+
 		["https://gateway.test/openai-proxy", "https://gateway.test/openai-proxy", DEFAULT_AZURE_VERSION],
 	];
 	for (const [raw, baseURL, apiVersion] of expectations) assert.deepEqual(normalizeAzureURL(raw), { baseURL, apiVersion }, raw);
-	for (const bad of ["", "r.openai.azure.com", "ftp://x.test", "https://", "//x.test"]) assert.equal(normalizeAzureURL(bad), null, bad);
+	for (const bad of ["", "r.openai.azure.com", "http://127.0.0.1:8080/azure", "ftp://x.test", "https://", "//x.test"]) assert.equal(normalizeAzureURL(bad), null, bad);
 	assert.equal(DEFAULT_AZURE_VERSION, "2024-10-21");
 });
 

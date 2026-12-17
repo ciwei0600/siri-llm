@@ -213,7 +213,7 @@ const frame = (name, payload) => `event: ${name}\ndata: ${JSON.stringify({ [name
 /** JSON 字符串内部的转义（不含两端引号）；逐块转义再拼接，结果与整体转义等价 */
 const escapeInner = text => JSON.stringify(text).slice(1, -1);
 
-/** 生成 UUID v4 样式的 ID。Surge 的脚本环境没有可靠的 crypto.randomUUID，这里只是标识符，不涉及安全 */
+/** 生成 UUID v4 样式的 ID。Shadowrocket 的脚本环境没有可靠的 crypto.randomUUID，这里只是标识符，不涉及安全 */
 const randomUUID = () => `${randomHex(8)}-${randomHex(4)}-4${randomHex(3)}-${(8 + Math.floor(Math.random() * 4)).toString(16)}${randomHex(3)}-${randomHex(12)}`;
 
 const text = (value, annotations = []) => ({ text: { annotations, value }, type: "text" });
@@ -313,7 +313,7 @@ export function createSiriResponse({ continueUrl, summary, contentKey = "content
 }
 
 /**
- * 一次性生成完整的文字响应体（Surge 的脚本只能一次返回整个响应，不能边生成边发）。
+ * 一次性生成完整的文字响应体（Shadowrocket 的脚本只能一次返回整个响应，不能边生成边发）。
  * @param {{text:string,continueUrl:string,summary:string,model?:string,session?:{id:string,resumed:boolean},annotations?:object[],chunkSize?:number}} options 回答文本等参数
  * @returns {string} 完整的 SSE 文本
  */

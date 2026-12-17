@@ -16,14 +16,14 @@ export const GEMINI_ROOT = "https://generativelanguage.googleapis.com/v1beta";
 export const isGeminiURL = url => /^https:\/\/generativelanguage\.googleapis\.com(?:[/:?#]|$)/i.test(url.trim());
 
 /**
- * 规范中转地址：必须以 http(s):// 开头；只写了域名时自动补 /v1。
+ * 规范中转地址：必须以 https:// 开头；只写了域名时自动补 /v1。
  * @param {string} raw 用户填写的地址
  * @returns {string} 规范后的地址；不合法时返回空字符串
  */
 export function normalizeRelayURL(raw) {
 	const url = raw.trim().replace(/\/+$/, "");
-	if (!/^https?:\/\/[^/\s]+/i.test(url)) return "";
-	return /^https?:\/\/[^/]+$/i.test(url) ? `${url}/v1` : url;
+	if (!/^https:\/\/[^/\s]+/i.test(url)) return "";
+	return /^https:\/\/[^/]+$/i.test(url) ? `${url}/v1` : url;
 }
 
 /**
@@ -37,7 +37,7 @@ export function normalizeAzureURL(raw) {
 	const text = raw.trim();
 	const cut = text.indexOf("?");
 	const head = (cut < 0 ? text : text.slice(0, cut)).replace(/\/+$/, "");
-	if (!/^https?:\/\/[^/\s]+/i.test(head)) return null;
+	if (!/^https:\/\/[^/\s]+/i.test(head)) return null;
 	const query = cut < 0 ? "" : text.slice(cut + 1);
 	const version = /(?:^|&)api-version=([^&#\s]+)/i.exec(query)?.[1];
 	return { baseURL: head.replace(/\/openai(?:\/(?:deployments\/[^/]+(?:\/.*)?|v1(?:\/.*)?))?$/i, ""), apiVersion: version ?? DEFAULT_AZURE_VERSION };

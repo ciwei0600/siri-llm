@@ -1,14 +1,5 @@
-/**
- * 自定义服务商：除了内置的几家，还可以在设置面板里添加任意多份，每份有自己的名字、接口格式、地址、密钥、模型，
- * 以及 User-Agent、额外请求头、额外请求体参数这些高级选项。
- *
- * 它们和别的设置一样，是「名称 → 文字」的键值，存在面板的设置里（见 settings.mjs）：
- *   CustomIds             有哪些自定义服务商，用逗号隔开的编号，如 "ab12cd,x9y8z7"（也是显示的顺序）
- *   Custom_<编号>_<项>    这一份的各个设置，项见 CUSTOM_FIELDS
- *   Provider              选用某一份时填 custom:<编号>
- * 这样「用还没保存的设置测试」「先试后存」对它们同样有效，面板的草稿机制也不用为它们另写一套。
- * 它们没有对应的模块参数（JSON、多行文字放不进 Surge 的参数框）。
- */
+/** 服务端配置的模型供应商。网关只接受预先登记的配置名。 */
+
 
 import { normalizeAzureURL, normalizeRelayURL } from "./urls.mjs";
 
@@ -79,8 +70,8 @@ export const TEMPLATES = [
 	{ id: "nvidia", group: "常用服务", name: "NVIDIA NIM", format: "openai", url: "https://integrate.api.nvidia.com/v1", note: "" },
 	{ id: "huggingface", group: "常用服务", name: "Hugging Face", format: "openai", url: "https://router.huggingface.co/v1", note: "" },
 	{ id: "modelscope", group: "常用服务", name: "魔搭 ModelScope", format: "openai", url: "https://api-inference.modelscope.cn/v1", note: "国内" },
-	{ id: "ollama", group: "本机", name: "Ollama", format: "openai", url: "", note: "地址填 http://电脑的局域网地址:11434/v1，不需要密钥" },
-	{ id: "lmstudio", group: "本机", name: "LM Studio", format: "openai", url: "", note: "地址填 http://电脑的局域网地址:1234/v1，不需要密钥" },
+	{ id: "ollama", group: "本机", name: "Ollama", format: "openai", url: "", note: "使用 HTTPS 反向代理" },
+	{ id: "lmstudio", group: "本机", name: "LM Studio", format: "openai", url: "", note: "使用 HTTPS 反向代理" },
 ];
 
 export const customName = (id, field) => `Custom_${id}_${field}`;
@@ -217,10 +208,10 @@ export function resolveCustom(args, id) {
 	const profile = readCustom(args, id);
 	const provider = customProviderId(id);
 	const failed = error => ({ ok: false, error, provider, label: profile.exists ? profile.name : "自定义服务商", model: profile.model });
-	if (!profile.exists) return failed("找不到这个自定义服务商，可能已经删掉了。请在设置面板的「模型」页重新选一家。");
+	if (!profile.exists) return failed("找不到这个自定义服务商，可能已经删掉了。请检查网关配置。");
 	const azure = profile.format === "azure";
 	const target = azure ? normalizeAzureURL(profile.url) : { baseURL: normalizeRelayURL(profile.url), apiVersion: undefined };
-	if (!target?.baseURL) return failed(`${profile.name} 的地址没填，或不是以 http:// 或 https:// 开头。`);
+	if (!target?.baseURL) return failed(`${profile.name} 的地址没填，或不是以 https:// 开头。`);
 	if (!profile.model) return failed(`${profile.name} 的${azure ? "部署名" : "模型名称"}没填。`);
 	const filled = value => (Object.keys(value).length > 0 ? value : undefined);
 	return {

@@ -1,3 +1,84 @@
-import { run } from "./web.mjs";
+import { PANEL, current, config, save, switches, eraseLegacy, gateway, finish } from "./mobile.mjs";
+import { headerOf } from "./headers.mjs";
 
-run();
+// Runs inside the intercepted local page. All variable data is assigned via DOM properties.
+function pageClient(token) {
+	const el = id => document.getElementById(id);
+	const toggles = [...document.querySelectorAll("input[type=checkbox]")];
+	const msg = text => { el("status").textContent = text; };
+	function show(value) {
+		el("origin").value = value?.origin || "";
+		el("name").value = value?.name || "default";
+		for (const box of toggles) box.checked = value ? value[box.id] === true : box.id === "chat";
+	}
+	async function action(op) {
+		if (op === "clear" && !confirm("清除当前网关内存中所有配置的会话和图片？")) return;
+		if (op === "forget" && !confirm("清除手机上的网关设置？网关缓存按原期限过期。")) return;
+		if (op === "legacy" && !confirm("清除旧版在小火箭中记录的密钥、设置、历史、已索引图片和统计？此操作不可恢复。")) return;
+		const settings = { origin: el("origin").value.trim().replace(/\/+$/, ""), name: el("name").value.trim() };
+		for (const box of toggles) settings[box.id] = box.checked;
+		if (op === "save" && !confirm("允许将已开启的 Siri 请求发送至 " + settings.origin + " ？")) return;
+		const body = op === "save" || op === "test" ? settings : {};
+		msg("正在处理…");
+		try {
+			const response = await fetch("/" + op, { method:"POST", credentials:"omit", redirect:"error", cache:"no-store",
+				headers:{"Content-Type":"application/json","X-Panel":token}, body:JSON.stringify(body) });
+			if (!response.ok) throw new Error();
+			const data = await response.json();
+			if (op === "state" || op === "forget" || op === "save") show(data.value);
+			msg(data.message);
+		} catch { msg("操作未完成，请检查地址、访问权限和网关配置，或刷新面板。"); }
+	}
+	for (const button of document.querySelectorAll("button")) button.onclick = () => action(button.id);
+	action("state");
+}
+
+const KEY = "SiriLLM.v2.panel";
+function panel() {
+	const bytes = new Uint8Array(24);
+	globalThis.crypto.getRandomValues(bytes);
+	const token = Array.from(bytes, n => n.toString(16).padStart(2,"0")).join("");
+	if (!$persistentStore.write(JSON.stringify({token, time:Date.now()}), KEY)) throw new Error();
+	const labels = ["Siri 对话","写作工具","视觉智能及照片发送","允许绘图","短时文字续聊"];
+	const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Siri 大模型 · 小火箭</title>
+<style nonce="${token}">
+:root{color-scheme:light dark;font:16px -apple-system,system-ui}body{background:light-dark(#f2f5f7,#101519);max-width:28rem;margin:2rem auto;padding:0 1rem}
+section{background:light-dark(white,#1c252d);padding:1rem;border-radius:18px;margin-bottom:1rem}label{display:block;line-height:2.3}
+input:not([type=checkbox]){box-sizing:border-box;width:100%;border:1px solid #8998a6;padding:.65rem;border-radius:10px;font:inherit}
+input[type=checkbox]{float:right;width:1.3rem;height:1.3rem;accent-color:#007669}button{font:inherit;border:none;padding:.72rem .9rem;border-radius:12px;margin:3px;background:#007669;color:white}p,small{line-height:1.55}#legacy,#forget{background:#903839}#status{overflow-wrap:anywhere}</style>
+<h1>Siri 大模型</h1><p>小火箭 · v${__VERSION__}　仅填写自己的 HTTPS 网关，请勿输入密钥。</p>
+<section><label>网关地址<input id="origin" type="url" placeholder="https://gateway.example.com" autocomplete="off" autocapitalize="none"></label>
+<label>服务端配置名<input id="name" value="default" maxlength="32" autocapitalize="none"></label></section>
+<section>${switches.map((s,i)=>'<label><input type="checkbox" id="'+s+'">'+labels[i]+'</label>').join("")}
+<small>关闭后本地拦截。续聊还需要网关开启，最多保留十分钟。绘图暂存不超过一分钟。</small></section>
+<button id="test">检查网关</button><button id="save">验证并保存</button><p role="status" id="status"></p>
+<section><button id="clear">清除网关缓存</button><button id="forget">清除本机配置</button><button id="legacy">清除旧版数据</button></section>
+<script nonce="${token}">(${pageClient.toString()})("${token}")</script></html>`;
+	return finish(200,html,"text/html",{
+		"Content-Security-Policy": "default-src 'none'; connect-src 'self'; script-src 'nonce-"+token+"'; style-src 'nonce-"+token+"'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+		"X-Frame-Options":"DENY",
+	});
+}
+const json = (message, value) => finish(200,JSON.stringify({message,value}),"application/json");
+async function route() {
+	const {url,method,headers,body} = $request;
+	if (url === PANEL+"/" && method === "GET") return panel();
+	const site = headerOf(headers,"sec-fetch-site");
+	if (!url.startsWith(PANEL+"/") || method !== "POST" || headerOf(headers,"origin") !== PANEL || (site && site !== "same-origin")) throw new Error();
+	const { token, time } = JSON.parse($persistentStore.read(KEY) || "{}");
+	const age = Date.now() - time;
+	if (!token || token !== headerOf(headers,"x-panel") || !(age >= 0 && age < 300000)) throw new Error();
+	const op = url.slice(PANEL.length+1);
+	if (op === "state") return json("面板五分钟内有效。",current());
+	if (op === "legacy") { eraseLegacy(); return json("已清除旧版记录。请同时在服务商处撤销旧密钥。"); }
+	if (op === "forget") { save(null); return json("已清除本机配置。", null); }
+	if (op === "clear") { await gateway(current(),"clear"); return json("已清除网关缓存。"); }
+	if (!["save","test"].includes(op)) throw new Error();
+	const value = config(JSON.parse(body));
+	const status = await gateway(value,"status");
+	if (!Array.isArray(status.names) || !status.names.includes(value.name)) throw new Error();
+	if (op === "save") save(value);
+	return json((op === "save" ? "已保存。" : "网关可用，未调用模型。") + " 续聊时限 " + Number(status.historySeconds) + " 秒。",value);
+}
+route().catch(() => finish(403,"面板不可用或授权过期，操作已停止。"));

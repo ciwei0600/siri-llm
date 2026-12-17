@@ -5,7 +5,7 @@
  * 区别是：用户消息里只有一张照片，没有文字；服务端的真实响应结束时 model 是 qwenapp-apple-vqa-siri。
  */
 
-/** 内置的视觉智能提示词。可以用模块参数 VisionPrompt 或设置面板换成自己的 */
+/** 内置的视觉智能提示词。可以用网关配置 VisionPrompt 换成自己的 */
 export const DEFAULT_VISION_PROMPT = [
 	"你是 iPhone 视觉智能背后的助手。用户用相机对着某样东西拍了一张照片，通常不会再说话。",
 	"先说明图里主要是什么；认得出具体的物品、商品、地点、动植物、作品，就给出名称，再补几条有用的信息，比如特点、用途、大概价格、注意事项。",
@@ -20,7 +20,7 @@ export const DEFAULT_VISION_PROMPT = [
  * @param {{label:string,model:string}} cfg resolveConfig 的成功结果
  * @returns {string} 分行的说明
  */
-export const noVisionText = cfg => ["当前的模型不能识图", `服务商：${cfg.label} · ${cfg.model}`, "视觉智能需要能识图的模型，Grok、Claude、ChatGPT、Gemini 和 DeepSeek 的 deepseek-flash 都可以。", "也可以在设置面板的「接管」里关掉「视觉智能」，让它交给千问。"].join("\n");
+export const noVisionText = cfg => ["当前的模型不能识图", `服务商：${cfg.label} · ${cfg.model}`, "视觉智能需要能识图的模型，Grok、Claude、ChatGPT、Gemini 和 DeepSeek 的 deepseek-flash 都可以。", "请在网关配置支持识图的模型。"].join("\n");
 
 /** 标题里不要的符号：Markdown 的加粗、标题、引用、代码、分割线 */
 const MARKDOWN = /[*#>`_~-]+/g;

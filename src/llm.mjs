@@ -1,8 +1,4 @@
 import { USER_AGENT } from "./constants.mjs";
-import { fetch, wait } from "./deps.mjs";
-import { headerOf } from "./headers.mjs";
-import { log } from "./log.mjs";
-import { describeNow } from "./now.mjs";
 import { DEFAULT_AZURE_VERSION } from "./urls.mjs";
 
 export const ANTHROPIC_VERSION = "2023-06-01";
@@ -33,50 +29,6 @@ export const toolsRejected = error => error instanceof UpstreamError && [400, 40
  * @returns {boolean} \u662f\u4e0d\u662f\u56fe\u7247\u88ab\u62d2\u7edd\u4e86
  */
 export const imageRejected = error => error instanceof UpstreamError && [400, 415, 422].includes(error.status) && /image|vision|multimodal|multi-modal|input_image|\u56fe/i.test(error.message);
-
-/**
- * 网络请求失败时，把错误变成一句话（Surge 的 $httpClient 回调给的错误可能是字符串）。
- * @param {unknown} error 捕获到的错误
- * @returns {string} 错误说明
- */
-export const failureText = error => (typeof error === "string" ? error : (error?.message ?? String(error)));
-
-/** 连接被对方断开一类的瞬时错误（不含超时）：多半是复用了已经失效的空闲连接，重发一次就能通 */
-const DROPPED = /\bEOF\b|connection reset|broken pipe|socket hang up|stream closed|unexpected end/i;
-/** 上游回 503 是模型太忙（Gemini 的「high demand」就是这样）：隔一会儿再发一次，多半就通了 */
-const BUSY_STATUS = 503;
-const BUSY_PAUSE_MS = 1000;
-/** 剩下的时间不到这么多秒，就不重发了 */
-const MIN_RETRY_SECONDS = 10;
-
-/**
- * 发请求。连接被对方断开、或上游回 503（太忙），剩下的时间又够用时，自动重发一次（重发的超时是剩下的时间）。
- * 断开的连接马上重发；503 隔 1 秒再发。只重发一次，重发之后仍然失败就把第二次的结果交出去。
- * 不加 Connection: close：上游走 HTTP/2 时这是非法的头，而断掉的连接本来就已经被连接池丢掉了。
- * @param {object} request 交给 fetch 的请求，timeout 单位是秒
- * @param {() => number} [now] 当前毫秒时间，供测试注入
- * @param {(ms:number) => Promise<void>} [pause] 等待一会儿，供测试注入
- * @returns {Promise<object>} 响应
- */
-export async function fetchWithRetry(request, now = Date.now, pause = wait) {
-	const started = now();
-	const secondsLeft = () => Math.floor(((Number(request.timeout) || 0) * 1000 - (now() - started)) / 1000);
-	let response;
-	let left;
-	try {
-		response = await fetch(request);
-	} catch (error) {
-		left = secondsLeft();
-		if (!DROPPED.test(failureText(error)) || left < MIN_RETRY_SECONDS) throw error;
-		return fetch({ ...request, timeout: left });
-	}
-	if (response.status !== BUSY_STATUS) return response;
-	left = secondsLeft();
-	if (left < MIN_RETRY_SECONDS) return response;
-	log.info(`上游回 ${BUSY_STATUS}（太忙），${BUSY_PAUSE_MS / 1000} 秒后重发一次`);
-	await pause(BUSY_PAUSE_MS);
-	return fetch({ ...request, timeout: left - BUSY_PAUSE_MS / 1000 });
-}
 
 /**
  * 拼出接口地址。用户已经写到完整接口（以 path 结尾）时原样使用。
@@ -184,7 +136,7 @@ function setTools(body, tools, serverTools, shape) {
 }
 
 /**
- * 按配置构造发给模型的请求（非流式：Surge 脚本只能等完整结果再一次性返回给 Siri）。
+ * 按配置构造发给模型的请求（非流式：Shadowrocket 脚本只能等完整结果再一次性返回给 Siri）。
  * 接口格式有四种：openai（/chat/completions）、responses（/responses）、anthropic（/messages）、azure（Azure OpenAI 的部署地址）。
  * 自定义服务商里填的「额外请求头」「额外请求体参数」最后合并进去，同名的以用户填的为准。
  * @param {object} cfg resolveConfig 的成功结果
@@ -436,24 +388,4 @@ export function stripThinking(text) {
 	let rest = text;
 	while (THINK_BLOCK.test(rest)) rest = rest.replace(THINK_BLOCK, "");
 	return rest;
-}
-
-/**
- * 调用模型并返回完整回答。连接被对方断开、或上游回 503（太忙）且时间够用时，会自动重发一次（见 fetchWithRetry）。
- * @param {object} cfg resolveConfig 的成功结果
- * @param {{role:string,parts:object[]}[]} messages 内部消息
- * @param {{maxTokens?:number,timeout?:number,tools?:object[],serverTools?:object[],now?:Date,system?:string}} [options] 覆盖 cfg 里的 maxTokens / timeout（秒）、系统提示词（默认用 cfg.system，写作工具用自己的），可调用的工具、服务商自己执行的工具（见 buildRequest），以及写进系统提示词的「当前时间」（默认取现在，测试时可以传入）
- * @returns {Promise<{text:string,toolCalls:{name:string,arguments:object}[],annotations?:object[]}>} 回答文本、工具调用和网址引用
- * @throws {UpstreamError} 网络失败、非 2xx、上游报错时，message 是可直接给用户看的中文
- */
-export async function callModel(cfg, messages, { maxTokens, timeout = cfg.timeout, tools, serverTools, now = new Date(), system = cfg.system } = {}) {
-	// 每次请求都在系统提示词最后附上手机上的当前时间（见 src/now.mjs）
-	const request = buildRequest(cfg, `${system}\n\n${describeNow(now)}`, messages, { ...(maxTokens !== undefined && { maxTokens }), tools, serverTools });
-	let response;
-	try {
-		response = await fetchWithRetry({ url: request.url, method: "POST", headers: request.headers, body: request.body, timeout, ...(cfg.policy && { policy: cfg.policy }) });
-	} catch (error) {
-		throw new UpstreamError(`连不上模型服务：${failureText(error)}`);
-	}
-	return parseResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
 }

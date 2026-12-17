@@ -1,0 +1,191 @@
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+import { defaultSystemPrompt, resolveConfig } from "../src/config.mjs";
+import { buildRequest, parseResponse } from "../src/llm.mjs";
+import { buildImageRequest, IMAGE_TOOL, inspectImage, parseImageResponse } from "../src/image.mjs";
+import { composeSystem, splitCompose } from "../src/compose.mjs";
+import { describeNow } from "../src/now.mjs";
+
+const id = () => randomBytes(24).toString("hex");
+const profileName = /^[a-z][a-z0-9_-]{0,31}$/;
+function check(condition) {
+	if (!condition) throw new Error("invalid gateway configuration or input");
+}
+
+// Only operator configuration chooses the upstream host, credentials and model.
+function profile(args) {
+	check(args && typeof args.Provider === "string");
+	const cfg = resolveConfig(args);
+	cfg.plainSystem = args.SystemPrompt || defaultSystemPrompt(false);
+	check(cfg.ok && (!cfg.image || cfg.image.ok));
+	for (const item of [cfg, cfg.image].filter(Boolean)) {
+		const url = new URL(item.baseURL);
+		check(url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash);
+		check(!item.headers && !item.userAgent);
+	}
+	return cfg;
+}
+
+async function read(stream, limit) {
+	const chunks = [];
+	let length = 0;
+	for await (const chunk of stream) {
+		length += chunk.length;
+		check(length <= limit);
+		chunks.push(chunk);
+	}
+	return Buffer.concat(chunks).toString("utf8");
+}
+
+async function upstream(transport, request, cfg, signal, drawing = false) {
+	const url = new URL(request.url);
+	check(url.protocol === "https:" && url.origin === new URL(cfg.baseURL).origin);
+	const response = await transport(url, { method: "POST", headers: request.headers, body: request.body, redirect: "error", signal });
+	if (!response.ok) {
+		await response.body?.cancel();
+		throw new Error("provider unavailable");
+	}
+	const body = await read(response.body, drawing ? 13_000_000 : 1_000_000);
+	return drawing ? parseImageResponse(response.status, body) : parseResponse(response.status, body);
+}
+
+// Never proxy a client-supplied body, header, model name, URL or tool definition.
+function cleanMessages(messages, allowImages) {
+	check(Array.isArray(messages) && messages.length > 0 && messages.length <= 24 && messages.at(-1).role === "user");
+	return messages.map(({ role, parts }) => {
+		check(["user","assistant"].includes(role) && Array.isArray(parts) && parts.length > 0 && parts.length <= 20);
+		return { role, parts: parts.map(({type, text, mime, data}) => {
+			if (type === "text") {
+				check(typeof text === "string" && text.length <= 64_000);
+				return { type, text };
+			}
+			check(type === "image" && allowImages && role === "user" && /^image\/(png|jpeg|webp)$/.test(mime));
+			check(typeof data === "string" && /^[A-Za-z0-9+/]+={0,2}$/.test(data));
+			check(inspectImage(Buffer.from(data, "base64")).mime === mime);
+			return { type, mime, data };
+		}) };
+	});
+}
+
+// Items exist only in RAM. Removal is timer-driven and also checked at read time.
+function temporaryMap(capacity, ttl) {
+	const items = new Map();
+	function remove(key) {
+		clearTimeout(items.get(key)?.timer);
+		items.delete(key);
+	}
+	return {
+		clear() { for (const key of items.keys()) remove(key); },
+		get(key) {
+			const item = items.get(key);
+			if (item && item.expires <= Date.now()) remove(key);
+			return items.get(key)?.value;
+		},
+		put(key, value) {
+			remove(key);
+			if (items.size >= capacity) remove(items.keys().next().value);
+			const timer = setTimeout(remove, ttl, key).unref();
+			items.set(key, { value, timer, expires: Date.now() + ttl });
+		},
+	};
+}
+
+export function createGateway({ user, profiles, transport = fetch, historySeconds = 0, imageSeconds = 60 }) {
+	check(typeof user === "string" && /^[^\s,]+$/.test(user));
+	check(Number.isInteger(historySeconds) && historySeconds >= 0 && historySeconds <= 600);
+	check(Number.isInteger(imageSeconds) && imageSeconds > 0 && imageSeconds <= 60);
+	const models = new Map(Object.entries(profiles).map(([name, args]) => {
+		check(profileName.test(name));
+		return [name, profile(args)];
+	}));
+	check(models.size > 0 && models.size <= 20);
+	const sessions = temporaryMap(6, historySeconds * 1000);
+	const images = temporaryMap(4, imageSeconds * 1000);
+	let generation = 0;
+	function clear() {
+		generation++;
+		sessions.clear();
+		images.clear();
+	}
+	async function ask(input) {
+		const { name, feature, session } = input;
+		const cfg = models.get(name);
+		check(cfg && ["chat","vision","compose"].includes(feature));
+		check(typeof session === "string" && /^[\w-]{0,128}$/.test(session));
+		const current = generation;
+		const keep = historySeconds && input.history === true && feature === "chat";
+		const key = name + ":" + (/^sess_[a-f0-9]{48}$/.test(session) ? session : "sess_" + id());
+		let messages = cleanMessages(input.messages, cfg.vision && input.photos === true);
+		check(messages.length === 1);
+		if (keep && session) messages = [...(sessions.get(key) ?? []), ...messages];
+		const draw = cfg.image && feature === "chat" && input.draw === true;
+		const system = feature === "compose" ? composeSystem(cfg.composePrompt) : feature === "vision" ? cfg.visionPrompt : draw ? cfg.system : cfg.plainSystem;
+		const request = buildRequest(cfg, system + "\n\n" + describeNow(), messages, {
+			tools: draw ? [IMAGE_TOOL] : undefined, serverTools: feature === "chat" ? cfg.serverTools : undefined,
+		});
+		const signal = AbortSignal.timeout(Math.min(cfg.timeout, 95) * 1000);
+		if (cfg.provider === "openai") request.body = JSON.stringify({...JSON.parse(request.body),store:false});
+		const reply = await upstream(transport, request, cfg, signal);
+		check(generation === current);
+		const result = { session: key.slice(name.length + 1), text: reply.text.trim() };
+		const tool = reply.toolCalls.find(item => item.name === IMAGE_TOOL.name);
+		if (draw && tool) {
+			const prompt = tool.arguments?.prompt;
+			check(typeof prompt === "string" && prompt.length > 0 && prompt.length <= 8000);
+			const { b64 } = await upstream(transport, buildImageRequest(cfg.image, prompt), cfg.image, signal, true);
+			check(generation === current && typeof b64 === "string");
+			const bytes = Buffer.from(b64, "base64");
+			const {mime, ext, width, height} = inspectImage(bytes);
+			result.image = { path: "/siri/image/" + id() + "." + ext, width, height, prompt };
+			images.put(result.image.path, { mime, bytes });
+			result.text ||= "图片已生成";
+		}
+		check(result.text && result.text.length <= 100_000);
+		if (feature === "compose") Object.assign(result, splitCompose(result.text));
+		if (reply.annotations) result.annotations = reply.annotations.filter(a => a.url_citation.url.startsWith("https://"));
+		if (keep && !result.image && messages.every(m => m.parts.every(p => p.type === "text"))) {
+			const history = [...messages, {role:"assistant", parts:[{type:"text",text:result.text}]}]
+				.filter(m => m.parts.every(part => part.type === "text")).slice(-12);
+			if (JSON.stringify(history).length <= 32_000) sessions.put(key, history);
+			else sessions.put(key, []);
+		}
+		return result;
+	}
+	let active = 0, count = 0, resetAt = 0;
+	const server = createServer({requestTimeout: 12_000, headersTimeout: 8000}, async (req, res) => {
+		const send = (status, obj) => {
+			res.writeHead(status, {"Content-Type":"application/json; charset=utf-8"});
+			res.end(JSON.stringify(obj));
+		};
+		res.setHeader("Cache-Control","no-store");
+		res.setHeader("X-Content-Type-Options","nosniff");
+		// Trust this header only on a private loopback listener behind an authenticated proxy.
+		if (req.headers["tailscale-user-login"] !== user || req.headers.origin || req.headers["sec-fetch-site"] === "cross-site") return send(403,{ok:false});
+		if (Date.now() >= resetAt) { resetAt = Date.now() + 60_000; count = 0; }
+		if (++count > 60 || active >= 4) return send(429,{ok:false});
+		if (req.method === "GET") {
+			const image = images.get(req.url);
+			if (!image) return send(404,{ok:false});
+			res.writeHead(200, {"Content-Type":image.mime});
+			return res.end(image.bytes);
+		}
+		if (req.method !== "POST" || req.headers["x-siri-client"] !== "2" || req.headers["content-type"] !== "application/json") return send(400,{ok:false});
+		active++;
+		try {
+			const input = JSON.parse(await read(req, 4_500_000));
+			if (req.url === "/siri/clear") { clear(); return send(200,{ok:true}); }
+			if (req.url === "/siri/status") return send(200,{ok:true, names:[...models.keys()],historySeconds});
+			if (req.url !== "/siri/ask") return send(404,{ok:false});
+			const result = await ask(input);
+			const serialized = JSON.stringify(result);
+			for (const cfg of models.values()) {
+				for (const key of [cfg.key, cfg.image?.key]) if (key && key.length >= 8) check(!serialized.includes(key));
+			}
+			send(200,{ok:true,result});
+		} catch {
+			send(502,{ok:false});
+		} finally { active--; }
+	});
+	server.once("close",clear);
+	return server;
+}

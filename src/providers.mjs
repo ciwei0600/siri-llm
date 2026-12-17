@@ -38,7 +38,7 @@ export function resolveServerTools({ provider, format, model }) {
  *   model 是默认模型名，body(model) 返回各家需要额外带的参数。画图和对话共用同一家的密钥
  * - thirdParty：第三方中转（不是官方服务）。Claude 格式时认证头两种都带，见 llm.mjs 的 authHeaders
  *
- * 除了这里的内置服务商，还可以在设置面板里添加自定义服务商（见 custom.mjs），Provider 填 custom:<编号>。
+ * 网关支持自定义服务商（见 custom.mjs），Provider 填 custom:<编号>。
  */
 export const PROVIDERS = {
 	grok: {
@@ -67,7 +67,7 @@ export const PROVIDERS = {
 		body: model => (/^gpt-6-luna$/i.test(model) ? { reasoning_effort: "none" } : {}),
 		site: "https://chatgpt.com",
 		maxTokensField: "max_completion_tokens",
-		// gpt-image 系列默认返回很大的 PNG，改成 JPEG 才放得进 Surge 的本地存储
+		// gpt-image 系列默认返回很大的 PNG，改成 JPEG 减少网关内存占用
 		image: { model: "gpt-image-2.6-flare", body: model => (model.startsWith("gpt-image") ? { output_format: "jpeg" } : {}) },
 	},
 	gemini: {
@@ -94,7 +94,7 @@ export const PROVIDERS = {
 		serverTools: model => (/^deepseek-flash$/i.test(model) ? DEEPSEEK_WEB_TOOLS : []),
 		site: "https://chat.deepseek.com",
 	},
-	// 地址、格式、模型名都由用户在模块参数里填
+	// 地址、格式、模型名由网关配置指定
 	relay: { label: "中转", arg: "Relay", format: "openai", baseURL: "", model: "", vision: true, site: "", image: { model: "" }, thirdParty: true },
 };
 

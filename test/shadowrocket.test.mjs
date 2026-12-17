@@ -1,0 +1,182 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { once } from "node:events";
+import vm from "node:vm";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createGateway } from "../gateway/service.mjs";
+import { config, PANEL } from "../src/mobile.mjs";
+import { SIRI_HOST } from "../src/constants.mjs";
+import { siriBody, visionBody, composeBody, fakePng, parseFrames, joinDeltas, AGENTS } from "./helpers.mjs";
+
+const credential = "fixture-credential-not-a-real-key";
+const openai = { Provider:"openai", OpenAIKey:credential, OpenAIModel:"fixture-model", ImageProvider:"openai" };
+const user = "reader@example.test";
+const example = { origin:"https://assistant.example.test", name:"default",chat:true };
+const url = "https://"+SIRI_HOST+"/v1/sessions/responses";
+const ask = siriBody("问千问，样本测试");
+const png = Buffer.from(fakePng(30,20)).toString("base64");
+const picture = [{type:"image_url",image_url:{url:"data:image/png;base64,"+png}}];
+const choices = content => Response.json({choices:[{message:{content}}]});
+const code = name => readFileSync(new URL("../dist/SiriLLM."+name+".js",import.meta.url),"utf8");
+
+async function setup(t, options={}) {
+	const calls = [], store = new Map(), modelCalls = [];
+	const api = {reply:()=>choices("网关回答")};
+	const server = createGateway({
+		user, profiles:{default:openai,other:openai},
+		transport:(target,init)=>{modelCalls.push({target,init});return api.reply(target,init);}, ...options,
+	});
+	server.listen(0,"127.0.0.1");
+	await once(server,"listening");
+	t.after(()=>{server.closeAllConnections();server.close();});
+	const local = "http://127.0.0.1:"+server.address().port;
+	const run = (file,request) => new Promise((resolve,reject)=>{
+		const context = {
+			crypto, $rocket:"test", $request:request, $done:output=>output.response ? resolve(output.response) : reject(new Error("unexpected pass-through")),
+			$persistentStore:{read:k=>store.get(k)??null,write:(v,k)=>{store.set(k,v);return true;}},
+			$httpClient:{post:(opts,callback)=>{
+				calls.push(opts);
+				if (!opts.url.startsWith(example.origin+"/siri/")) return reject(new Error("unapproved origin"));
+				fetch(local+new URL(opts.url).pathname,{method:"POST",headers:{...opts.headers,"Tailscale-User-Login":user},body:opts.body})
+					.then(async r=>callback(null,{status:r.status},await r.text())).catch(reject);
+			}},
+		};
+		vm.runInNewContext(code(file),context,{timeout:1200});
+	});
+	const screen = await run("web",{method:"GET",url:PANEL+"/"});
+	const token = JSON.parse(store.get("SiriLLM.v2.panel")).token;
+	const panel = (op,data={},headers={})=>run("web",{url:PANEL+"/"+op,method:"POST",headers:{origin:PANEL,"x-panel":token,...headers},body:JSON.stringify(data)});
+	const request = (body=ask,agent="chat",uri=url)=>run("request",{url:uri,body:JSON.stringify(body),method:"POST",headers:{"User-Agent":AGENTS[agent],Authorization:"Bearer fixture-qwen",Cookie:"private-cookie"}});
+	const save = async patch=>assert.equal((await panel("save",{...example,...patch})).status,200);
+	return Object.assign(api,{save,panel,request,screen,calls,store,modelCalls,local});
+}
+
+test("only explicit HTTPS origins and known fields, no device secrets",()=>{
+	for(const origin of ["http://a.test","https://a.test?q=1","https://key@a.test","https://a.test/host","https://127.0.0.1","https://a.test#x","https://a.test:80000","https://oauth2-open.qianwen.com"]) assert.throws(()=>config({...example,origin}));
+	assert.throws(()=>config({...example,OpenAIKey:"fixture"}));
+	assert.throws(()=>createGateway({profiles:{default:openai},user:""}));
+	assert.throws(()=>createGateway({profiles:{default:{Provider:"relay",RelayURL:"http://relay.example.test",RelayModel:"x"}},user}));
+	for (const name of ["web","request"]) assert.doesNotMatch(code(name),/api\.openai\.com|api\.deepseek|Authorization|OpenAIKey|raw\.githubusercontent/);
+});
+
+test("web panel origin, access expiry, legacy cleanup and gateway identity",async t=>{
+	const s=await setup(t);
+	assert.match(s.screen.headers["Content-Security-Policy"],/frame-ancestors 'none'/);
+	assert.equal((await s.panel("save",example,{origin:"https://other.test"})).status,403);
+	assert.equal((await s.panel("save",example,{"x-panel":"bad"})).status,403);
+	assert.equal((await s.panel("save",{...example,RelayKey:"invalid"})).status,403);
+	assert.equal(s.calls.length,0);
+	assert.equal((await fetch(s.local+"/siri/status",{method:"POST"})).status,403);
+	const key = "SiriLLMImage_"+"a".repeat(32);
+	s.store.set("SiriLLM",JSON.stringify({images:[{id:"a".repeat(32),n:2}]}));
+	for(const k of [key,key+"_1","SiriLLMSettings","SiriLLMSessions","SiriLLMPanelToken"]) s.store.set(k,"old");
+	assert.equal((await s.panel("legacy")).status,200);
+	assert(!JSON.stringify([...s.store]).includes("old"));
+	const session=JSON.parse(s.store.get("SiriLLM.v2.panel"));
+	s.store.set("SiriLLM.v2.panel",JSON.stringify({...session,time:0}));
+	assert.equal((await s.panel("state")).status,403);
+});
+
+test("request bundle, local authenticated gateway, model dispatch and minimization", async t=>{
+	const s=await setup(t);
+	await s.save({});
+	const response = await s.request({...ask,metadata:"sensitive-metadata"});
+	assert.equal(joinDeltas(parseFrames(response.body)).json.content,"网关回答");
+	assert.equal(s.modelCalls.length,1);
+	const {target,init}=s.modelCalls[0];
+	assert.equal(target.href,"https://api.openai.com/v1/chat/completions");
+	assert.equal(init.redirect,"error");
+	assert.equal(init.headers.Authorization,"Bearer "+credential);
+	assert.equal(s.calls.at(-1)["auto-redirect"],false);
+	assert.doesNotMatch(JSON.stringify(s.calls),/fixture-qwen|private-cookie|sensitive-metadata|fixture-credential/);
+	assert.doesNotMatch(JSON.stringify([...s.store]),/样本测试|网关回答|fixture-credential/);
+	assert.equal((await s.panel("forget")).status,200);
+	assert.equal(s.store.get("SiriLLM.v2.client"),"");
+});
+
+test("no fall-through for unconfigured, disabled, unsupported, malformed or failed requests", async t=>{
+	const s=await setup(t);
+	assert.match((await s.request()).body,/网关/);
+	await s.save({chat:false});
+	for (const body of [ask,null,{},visionBody(picture),composeBody("写作")]) assert.equal((await s.request(body)).status,200);
+	assert.equal(s.modelCalls.length,0);
+	await s.save({});
+	assert.match((await s.request(visionBody(picture),"vision")).body,/关闭/);
+	assert.equal(s.modelCalls.length,0);
+	for (const status of [307,401,500]) {
+		s.reply=()=>new Response(credential,{status});
+		const out=await s.request();
+		assert.match(out.body,/停止/);
+		assert(!out.body.includes(credential));
+	}
+	s.reply=()=>choices(credential);
+	assert.match((await s.request()).body,/停止/);
+	assert.equal(s.modelCalls.length,4);
+});
+
+test("compose and vision remain gated independently", async t=>{
+	const s=await setup(t);
+	await s.save({compose:true,vision:true});
+	assert.equal(joinDeltas(parseFrames((await s.request(composeBody([{text:"写一首诗"}]),"compose")).body)).json.body,"网关回答");
+	assert.match((await s.request(visionBody(picture),"vision")).body,/网关回答/);
+	assert.match(s.modelCalls.at(-1).init.body,/data:image\/png/);
+});
+
+test("history requires both switches, is profile-scoped, clears and expires",async t=>{
+	const s=await setup(t,{historySeconds:1});
+	await s.save({history:true});
+	const first=await s.request();
+	const session=first.body.match(/sess_[a-f0-9]{48}/)[0];
+	const next=()=>s.request(siriBody("下一个问题"),"chat",url.replace("responses",session+"/responses"));
+	const last=()=>s.modelCalls.at(-1).init.body;
+	await next();assert.match(last(),/样本测试/);
+	await s.save({name:"other",history:true});await next();assert.doesNotMatch(last(),/样本测试/);
+	await s.save({history:true});await s.panel("clear");await next();assert.doesNotMatch(last(),/样本测试/);
+	await sleep(1050);await s.request(siriBody("末次"),"chat",url.replace("responses",session+"/responses"));
+	assert.doesNotMatch(last(),/下一个问题/);
+});
+
+test("drawing requires inline bytes, authenticated image reads and bounded retention",async t=>{
+	const s=await setup(t,{imageSeconds:1});
+	await s.save({draw:true});
+	let inline=false;
+	s.reply=target=>target.pathname.endsWith("/images/generations") ?
+		Response.json({data:[inline?{b64_json:png}:{url:"https://untrusted.example.test/img"}]}) :
+		Response.json({choices:[{message:{tool_calls:[{function:{name:"generate_image",arguments:'{"prompt":"penguin"}'}}]}}]});
+	assert.match((await s.request()).body,/停止/);
+	assert.equal(s.modelCalls.length,2);
+	inline=true;
+	const output=await s.request();
+	const path=output.body.match(/\/siri\/image\/[a-f0-9]{48}\.png/)[0];
+	assert.equal((await fetch(s.local+path)).status,403);
+	const get=()=>fetch(s.local+path,{headers:{"Tailscale-User-Login":user}});
+	const img=await get();
+	assert.equal(img.status,200);assert.equal(img.headers.get("cache-control"),"no-store");
+	assert.equal(Buffer.from(await img.arrayBuffer()).toString("base64"),png);
+	await sleep(1050);assert.equal((await get()).status,404);
+});
+
+test("the phone sends only the latest turn even when the device supplies previous conversations",async t=>{
+	const s=await setup(t);
+	await s.save({history:true});
+	const body={input:[...siriBody("not-current").input,...ask.input]};
+	await s.request(body);
+	assert(!s.calls.at(-1).body.includes("not-current"));
+	assert.equal(JSON.parse(s.modelCalls[0].init.body).store,false);
+	assert.match((await s.request(ask,"chat",url.replace("sessions","future"))).body,/停止/);
+	assert.equal(s.modelCalls.length,1);
+});
+
+test("gateway does not disclose error bodies or contact remote image URLs",async t=>{
+	const s=await setup(t);
+	const input={feature:"chat",session:"",name:"default",messages:[{role:"user",parts:[{type:"text",text:"test"}]}]};
+	const post=body=>fetch(s.local+"/siri/ask",{method:"POST",headers:{"Tailscale-User-Login":user,"X-Siri-Client":"2","Content-Type":"application/json"},body:JSON.stringify(body)});
+	s.reply=()=>Response.json({error:{message:credential}});
+	const result=await post(input);
+	assert.equal(result.status,502);
+	assert.equal(await result.text(),'{"ok":false}');
+	assert.equal((await post({...input,name:"absent"})).status,502);
+	assert.equal((await post({...input,photos:true,messages:[{role:"user",parts:[{type:"image",mime:"image/png",data:"https://untrusted.test/photo"}]}]})).status,502);
+	assert.equal(s.modelCalls.length,1);
+});

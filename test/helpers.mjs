@@ -1,5 +1,3 @@
-import { createServer } from "node:http";
-
 /**
  * 把 SSE 文本拆成 {event, data(已解析 JSON)} 数组。
  * @param {string} raw 完整 SSE 文本
@@ -36,85 +34,6 @@ export function joinDeltas(frames) {
  */
 export const siriBody = content => ({ input: [{ type: "message", message: { role: "user", content } }] });
 
-/**
- * 按模块模板的写法拼出 argument 字符串：Key="值"&Key2="值2"。
- * @param {Record<string, string>} values 参数
- * @returns {string} argument 字符串
- */
-export const argString = values =>
-	Object.entries(values)
-		.map(([key, value]) => `${key}="${value}"`)
-		.join("&");
-
-/**
- * 启动一个本地假上游，记录收到的请求，并按 respond 回包。
- * @param {(req: {url:string,method:string,headers:object,body:any}, res: import("node:http").ServerResponse) => void | Promise<void>} respond 回包函数
- * @returns {Promise<{url:string,requests:object[],close:()=>Promise<void>}>} 服务信息
- */
-export async function startUpstream(respond) {
-	const requests = [];
-	const server = createServer(async (req, res) => {
-		const chunks = [];
-		for await (const chunk of req) chunks.push(chunk);
-		const text = Buffer.concat(chunks).toString();
-		const record = { url: req.url, method: req.method, headers: req.headers, body: text ? JSON.parse(text) : null };
-		requests.push(record);
-		await respond(record, res);
-	});
-	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-	return {
-		url: `http://127.0.0.1:${server.address().port}`,
-		requests,
-		close: () => {
-			server.closeAllConnections();
-			return new Promise(resolve => server.close(resolve));
-		},
-	};
-}
-
-/**
- * 以 JSON 回包。
- * @param {import("node:http").ServerResponse} res 响应
- * @param {object|string} body 响应体（对象会被序列化）
- * @param {number} [status=200] 状态码
- */
-export function reply(res, body, status = 200) {
-	res.writeHead(status, { "content-type": "application/json" });
-	res.end(typeof body === "string" ? body : JSON.stringify(body));
-}
-
-/**
- * 以二进制回包（用来模拟图片下载）。
- * @param {import("node:http").ServerResponse} res 响应
- * @param {Uint8Array} bytes 内容
- * @param {string} [type="image/png"] Content-Type
- */
-export function replyBytes(res, bytes, type = "image/png") {
-	res.writeHead(200, { "content-type": type });
-	res.end(Buffer.from(bytes));
-}
-
-/**
- * 测试期间换掉 $httpClient 的某个方法（用来模拟传输错误、慢响应），测试结束时还原。
- * @param {import("node:test").TestContext} t 当前测试
- * @param {string} method 方法名，如 post、get
- * @param {(options:object,callback:Function,count:number)=>void} handler 收到请求时的处理；callback 的用法同 $httpClient：callback("错误说明") 或 callback(null, 响应, 响应体)；count 是这一轮的第几次调用
- * @returns {object[]} 每次调用收到的请求选项（清空它就是重新计数）
- */
-export function stubHttp(t, method, handler) {
-	const original = globalThis.$httpClient[method];
-	t.after(() => {
-		globalThis.$httpClient[method] = original;
-	});
-	const seen = [];
-	globalThis.$httpClient[method] = (options, callback) => {
-		seen.push(options);
-		handler(options, callback, seen.length);
-	};
-	return seen;
-}
-
-/** 造一个只有文件头的假 PNG（够识别格式和尺寸，不是能显示的图） */
 export function fakePng(width, height, extra = 0) {
 	const bytes = new Uint8Array(33 + extra);
 	bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
@@ -145,27 +64,6 @@ export function fakeWebp(kind, width, height) {
 	return bytes;
 }
 
-/**
- * 一个常用的假上游：同一个地址同时提供对话、画图、下载图片和余额接口，方便端到端测试。
- * @param {object} handlers 可选的覆盖：chat(req)、image(req)、file(req) 返回 { status?, body } 或 { bytes }
- * @returns {Promise<{url:string,requests:object[],close:()=>Promise<void>}>} 服务信息
- */
-export function startFakeProvider(handlers = {}) {
-	return startUpstream((req, res) => {
-		const path = req.url.split("?")[0];
-		const route = path.endsWith("/chat/completions") || path.endsWith("/messages") || path.endsWith("/responses") ? "chat" : path.endsWith("/images/generations") ? "image" : path.startsWith("/files/") ? "file" : "other";
-		const result = handlers[route]?.(req) ?? { status: 404, body: { error: { message: `没有准备 ${route} 的假回复` } } };
-		if (result.bytes) return replyBytes(res, result.bytes, result.type);
-		return reply(res, result.body, result.status ?? 200);
-	});
-}
-
-/**
- * 构造写作工具里「撰写」发来的请求体（和真实抓包同构：group id 是 compose_none，要求返回 {body, refinements}）。
- * @param {object[]} content 用户这条消息的内容数组（text / image_url）
- * @param {object} [extra] 要覆盖的顶层字段；传 input 可以换成多轮对话
- * @returns {object} 请求体
- */
 export const composeBody = (content, extra = {}) => ({
 	client_tools: [{ type: "function", function: { name: "RequestUserInfoTool", strict: true } }],
 	configuration: { query: { locale: "zh_CN", os_major_version: 27, platform: "iOS" }, response_configuration_group_id: "compose_none", template_variable_definition_overrides: [], template_variables: [] },

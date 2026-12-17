@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { surge } from "./surge-global.mjs";
 import { resolveConfig } from "../src/config.mjs";
 import { USER_AGENT } from "../src/constants.mjs";
 import { IMAGE_TOOL } from "../src/image.mjs";
-import { UpstreamError, apiRoot, authHeaders, buildRequest, callModel, imageRejected, mergeHeaders, parseResponse, requestHeaders, stripThinking } from "../src/llm.mjs";
-import { reply, startUpstream } from "./helpers.mjs";
+import { UpstreamError, apiRoot, authHeaders, buildRequest, imageRejected, mergeHeaders, parseResponse, requestHeaders, stripThinking } from "../src/llm.mjs";
 
 const text = t => ({ role: "user", parts: [{ type: "text", text: t }] });
 const withImage = { role: "user", parts: [{ type: "text", text: "这是什么" }, { type: "image", mime: "image/jpeg", data: "QUJD" }] };
@@ -245,32 +243,4 @@ test("imageRejected：400 / 415 / 422 且说到图片的才算；别的状态码
 	assert.equal(imageRejected(new UpstreamError("没有状态码的 image 错误")), false);
 	assert.equal(imageRejected(new Error("image")), false);
 	assert.equal(imageRejected("image"), false);
-});
-
-test("callModel（OpenAI Responses）：真的发到 /responses，带上额外请求头和请求体参数，回答里开头的思考去掉", async t => {
-	const up = await startUpstream((_, res) => reply(res, JSON.parse(responsesBody([message({ type: "output_text", text: "<think>嗯</think>来自 Responses" })]))));
-	t.after(() => up.close());
-	surge.reset();
-	const cfg = custom({ Format: "responses", URL: `${up.url}/v1`, Headers: "X-Title: Siri", Body: '{"reasoning": {"effort": "low"}}', UserAgent: "UA/9" });
-	assert.deepEqual(await callModel(cfg, [text("你好")]), { text: "来自 Responses", toolCalls: [] });
-	const [request] = up.requests;
-	assert.equal(request.url, "/v1/responses");
-	assert.equal(request.headers.authorization, "Bearer k1");
-	assert.equal(request.headers["x-title"], "Siri");
-	assert.equal(request.headers["user-agent"], "UA/9");
-	assert.equal(request.body.store, false);
-	assert.deepEqual(request.body.reasoning, { effort: "low" });
-	assert.equal(request.body.input[0].content[0].text, "你好");
-	assert.match(request.body.instructions, /^你是 iPhone 上 Siri 背后的智能助手/);
-});
-
-test("callModel（Azure OpenAI）：发到部署地址，带 api-version 和 api-key", async t => {
-	const up = await startUpstream((_, res) => reply(res, { choices: [{ message: { content: "来自 Azure" } }] }));
-	t.after(() => up.close());
-	surge.reset();
-	const cfg = custom({ Format: "azure", URL: up.url, Model: "dep1" });
-	assert.equal((await callModel(cfg, [text("你好")])).text, "来自 Azure");
-	assert.equal(up.requests[0].url, "/openai/deployments/dep1/chat/completions?api-version=2024-10-21");
-	assert.equal(up.requests[0].headers["api-key"], "k1");
-	assert.equal(up.requests[0].headers.authorization, undefined);
 });

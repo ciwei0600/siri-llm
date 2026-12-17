@@ -1,6 +1,11 @@
-siri-llm 的脚本里打包了下面的第三方代码。
+Siri-LLM for Shadowrocket
+Based on SirilLM/siri-llm v1.7.0, copyright (c) 2026 baby (Yu9191).
+Original commit d428f19f56bf3b55dd7b9934a83a5f61dbcf7c18
+https://github.com/SirilLM/siri-llm
+MIT license retained in LICENSE. Modifications by ciwei0600 are described in README.md.
 
-@nsnanocat/util 2.7.5
-作者：VirgilClyne（NSNanoCat）
-许可：Apache License 2.0，全文见 licenses/NSNanoCat-util.txt
-来源：https://github.com/NSNanoCat/util
+Historical attribution for the upstream v1.x bundles
+@nsnanocat/util 2.7.5 by VirgilClyne (NSNanoCat)
+https://github.com/NSNanoCat/util
+Apache License 2.0, see licenses/NSNanoCat-util.txt.
+Version 2.0.0 no longer bundles this dependency.
