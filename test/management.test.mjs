@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, statSync, unlinkSync, rmdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { writeFileSync, mkdtempSync, readFileSync, statSync, unlinkSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { management } from "../gateway/manage.mjs";
@@ -51,6 +52,9 @@ test("private administration, verified model, scoped device, expiry, rotation an
 	assert.equal((await send("/admin/issue",login,{})).code,403);
 	const issue=async()=>JSON.parse((await manage("issue")).text).credential;
 	const first=await issue();
+	const grantId=async()=>JSON.parse((await manage("status")).text).grantId;
+	const firstId=await grantId();
+	assert.match(firstId,/^[0-9a-f]{32}$/);
 	assert.throws(()=>config({name:"default",origin:"https://different.example.test",device:first}));
 	assert.equal((await phone(first,"ask")).code,503);
 	assert.equal((await phone("invalid")).code,403);
@@ -94,6 +98,9 @@ test("private administration, verified model, scoped device, expiry, rotation an
 	assert.deepEqual(replies.map(r=>r.code).sort(),[200,403]);
 	const paired=JSON.parse(replies.find(r=>r.code===200).text);
 	assert.equal(paired.configured,true);
+	assert.equal(paired.persistent,true);
+	assert.notEqual(await grantId(),firstId);
+	clock+=365*86400_000;
 	assert.match(paired.credential,/^sr_[a-f0-9]{64}$/);
 	assert.equal((await phone(paired.credential)).code,200);
 	assert.equal((await phone(first)).code,403);
@@ -103,14 +110,43 @@ test("private administration, verified model, scoped device, expiry, rotation an
 	const second=await issue();
 	assert.equal((await phone(first)).code,403);
 	assert.equal((await phone(second)).code,200);
-	clock+=7*86400_000;
-	assert.equal((await phone(second)).code,403);
+	clock+=365*86400_000;
+	assert.equal((await phone(second)).code,200);
+	assert.equal((await phone(paired.credential)).code,403);
 	const third=await issue();
 	const revoked=await invite();
 	await manage("revoke");
+	assert.equal(await grantId(),null);
 	assert.equal((await claim(revoked)).code,403);
 	assert.equal((await phone(third)).code,403);
 	await manage("disable");
 	assert.equal((await phone(await issue(),"ask")).code,503);
 	assert.equal(modelCalls,1);
+});
+
+test("only live legacy credentials migrate and survive a restart past the old deadline", t=>{
+	const directory=mkdtempSync(join(tmpdir(),"siri-legacy-"));
+	const file=join(directory,"device.json");
+	t.after(()=>{unlinkSync(file);rmdirSync(directory)});
+	let clock=Date.now();
+	const token="sr_"+"a".repeat(64);
+	const digest=createHash("sha256").update(token).digest("hex");
+	const start=()=>management({directory,user:"owner",origin:"https://admin.example.test",now:()=>clock});
+	for(const record of [null,{digest},{digest,until:clock},{digest,until:clock-1},{digest,until:"never"},
+		{digest:"broken",until:clock+1},{digest,persistent:false,until:clock+10}]){
+		writeFileSync(file,JSON.stringify(record));
+		assert.equal(start().authorized("Bearer "+token),false);
+	}
+	writeFileSync(file,JSON.stringify({digest,until:clock+1}));
+	assert(start().authorized("Bearer "+token));
+	const saved=JSON.parse(readFileSync(file,"utf8"));
+	assert.equal(saved.digest,digest);
+	assert.equal(saved.persistent,true);
+	assert(!("until" in saved));
+	assert.equal(statSync(file).mode & 0o777,0o600);
+	clock+=365*86400_000;
+	const restarted=start();
+	assert(restarted.authorized("Bearer "+token));
+	assert(!restarted.authorized("Bearer sr_"+"b".repeat(64)));
+	assert.deepEqual(JSON.parse(readFileSync(file,"utf8")),saved);
 });

@@ -30,7 +30,7 @@ figcaption{color:var(--muted);font-size:.8rem;font-weight:550;margin:0 .2rem .55
 details{margin-top:.65rem}summary{padding:.55rem 0}input{width:100%;padding:.6rem;font:inherit;font-size:1rem}
 footer{padding:0 .25rem;overflow-wrap:anywhere}code{font-size:.9em}#ready h2{color:var(--brand)}
 </style></head><body>
-<header><span>SHADOWROCKET</span><span>v2.4.0</span></header>
+<header><span>SHADOWROCKET</span><span>v2.4.1</span></header>
 <h1>Siri 安装向导</h1>
 <noscript>请在启用 JavaScript 的 Safari 中打开安装向导。</noscript>
 <div class="status"><span role="status" id="result">正在检测小火箭…</span><button id="check">重新检测</button></div>
@@ -85,7 +85,7 @@ footer{padding:0 .25rem;overflow-wrap:anywhere}code{font-size:.9em}#ready h2{col
 <script nonce="__NONCE__">
 const el=id=>document.getElementById(id);
 const panel="https://siri-panel.cw-info.top/";
-const compatible=new Set(["ready-2.4.0","ready-2.3.1","ready-2.3.0","ready-2.2.1"]);
+const compatible=new Set(["ready-2.4.1","ready-2.4.0","ready-2.3.1","ready-2.3.0","ready-2.2.1"]);
 const steps=document.querySelectorAll("article"),tabs=document.querySelectorAll("nav button");
 let step=0;
 function showStep(index){
@@ -151,7 +151,7 @@ function connected(state){
   el("message").textContent="正在打开本机设置。点「确认导入」后才会替换原设备授权。";
   location.replace(destination);
  }else{
-  el("message").textContent="已配对的手机可直接使用 Siri。首次配对或续期时，请在 Mac 管理页生成二维码并用 iPhone 扫码。";
+  el("message").textContent="已配对的手机可直接使用 Siri。首次配对或更换设备时，请在 Mac 管理页生成二维码并用 iPhone 扫码。";
  }
 }
 function pause(){

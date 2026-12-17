@@ -231,12 +231,13 @@ test("device authorization is bound to the public gateway and omitted from panel
 
 test("confirmed pairing uses the fixed endpoint and keeps all credentials out of the panel",async t=>{
 	const ticket="p_"+"a".repeat(48), credential="sr_"+"b".repeat(64);
-	const s=await setup(t,{pair:{ok:true,credential,configured:true}});
+	const s=await setup(t,{pair:{ok:true,credential,configured:true,persistent:true}});
 	assert.equal((await s.panel("pair",{ticket:"invalid"})).status,403);
 	assert.equal((await s.panel("pair",{ticket},{"x-panel":"bad"})).status,403);
 	assert.equal(s.calls.length,0);
 	const response=await s.panel("pair",{ticket,origin:"https://other.example",name:"other",vision:true});
 	assert.equal(response.status,200);
+	assert.match(response.body,/长期有效/);
 	assert(!response.body.includes(credential)&&!response.body.includes(ticket));
 	assert.equal(s.calls.length,1);
 	assert.equal(s.calls[0].url,"https://siri.cw-info.top/siri/pair");

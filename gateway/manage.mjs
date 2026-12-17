@@ -9,7 +9,8 @@ const adminPage = readFileSync(new URL("./manage.html",import.meta.url),"utf8");
 const modelPattern = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/;
 const setupPage = readFileSync(new URL("./setup.html",import.meta.url),"utf8");
 const publicOrigin = "https://siri.cw-info.top";
-const week = 7 * 86400_000;
+// This independent ID lets the private dashboard detect replacement without exposing the digest.
+const grant = digest => ({digest,grantId:randomBytes(16).toString("hex"),persistent:true});
 
 // For a dedicated single-user deployment only. The admin host is served exclusively
 // through Tailscale Serve. Client-supplied identity headers are removed at public ingress.
@@ -25,7 +26,15 @@ export function management({directory, origin, user, transport = fetch, now = Da
 	let provider = load("provider.json");
 	let device = load("device.json");
 	const profiles = () => provider ? {default:provider} : {};
-	const active = () => Boolean(device && device.until > now());
+	const validDigest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+	// Preserve only an unexpired legacy device. Never issue a new bearer during migration.
+	if (validDigest(device?.digest) && Number.isSafeInteger(device.until) && device.until > now()
+		&& !("persistent" in device) && !("grantId" in device)) {
+		device = grant(device.digest);
+		write("device.json",device);
+	}
+	const active = () => device?.persistent === true && !("until" in device) && validDigest(device.digest)
+		&& typeof device.grantId === "string" && /^[a-f0-9]{32}$/.test(device.grantId);
 	function authorized(header) {
 		return active() && typeof header === "string" && /^Bearer sr_[a-f0-9]{64}$/.test(header)
 			&& timingSafeEqual(hash(header.slice(7)),Buffer.from(device.digest,"hex"));
@@ -35,7 +44,7 @@ export function management({directory, origin, user, transport = fetch, now = Da
 	let pending;
 	function issue(update) {
 		const credential = "sr_"+randomBytes(32).toString("hex");
-		const next = {digest:hash(credential).toString("hex"),until:now()+week};
+		const next = grant(hash(credential).toString("hex"));
 		write("device.json",next);
 		device = next;
 		pending = null;
@@ -46,7 +55,7 @@ export function management({directory, origin, user, transport = fetch, now = Da
 		if (busy || !pending || now() >= pending.until || typeof ticket !== "string" ||
 			!/^p_[a-f0-9]{48}$/.test(ticket) || !timingSafeEqual(hash(ticket),pending.digest)) return null;
 		const credential = issue(update);
-		return {ok:true,credential,configured:Boolean(provider),until:device.until};
+		return {ok:true,credential,configured:Boolean(provider),persistent:true};
 	}
 	function setup(res) {
 		const nonce = randomBytes(24).toString("hex");
@@ -57,7 +66,7 @@ export function management({directory, origin, user, transport = fetch, now = Da
 	}
 	function status() {
 		return {configured:Boolean(provider), model:provider?.OpenAIModel || "gpt-5-mini",
-			until:active()?device.until:0, gateway:publicOrigin,pendingUntil:pending?.until > now()?pending.until:0};
+			grantId:active()?device.grantId:null, gateway:publicOrigin,pendingUntil:pending?.until > now()?pending.until:0};
 	}
 	let busy = false;
 	async function manage(req,res,read,update) {

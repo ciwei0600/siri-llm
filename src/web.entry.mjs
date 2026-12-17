@@ -118,7 +118,8 @@ async function route() {
 		if (typeof result.credential !== "string" || !result.credential) throw new Error();
 		const value = config({...settings,device:result.credential});
 		save(value);
-		return json(result.configured?"已导入，设备授权有效期 7 天。可以试用 Siri 了。":"已导入。请在 Mac 配置模型后使用 Siri。",value);
+		const message = result.persistent === true ? "已导入，设备授权长期有效。" : "已导入。";
+		return json(message + (result.configured ? "可以试用 Siri 了。" : "请在 Mac 配置模型后使用 Siri。"),value);
 	}
 	if (op === "state") return json("面板五分钟内有效。",current());
 	if (op === "legacy") { eraseLegacy(); return json("已清除旧版记录。请同时在服务商处撤销旧密钥。"); }
