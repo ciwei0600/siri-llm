@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Siri 网关管理</title>
+<style nonce="__NONCE__">
+:root{color-scheme:light dark;font:16px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;line-height:1.55}
+body{margin:auto;max-width:640px;padding:3rem 1rem;background:light-dark(#f2f6f6,#111a21)}
+section{border:1px solid #839fa338;background:light-dark(white,#17262d);border-radius:18px;padding:1.25rem;margin:1rem 0}
+h1,h2,p{margin:0 0 .65rem}h2{font-size:1.15rem}p,small{color:light-dark(#45616b,#accccf)}
+label{display:block;margin-top:.6rem}input{font:inherit;padding:.65rem;border-radius:10px;box-sizing:border-box;width:100%;border:1px solid #849fa5}
+button{font:inherit;padding:.55rem .95rem;border:none;border-radius:10px;margin:.9rem .4rem 0 0;color:white;background:#007368;cursor:pointer}
+button:disabled{opacity:.55}.danger{background:light-dark(#f7eeee,#412426);color:light-dark(#a33c33,#febcb4)}
+#message{position:sticky;top:0;background:light-dark(#dff3ed,#153a38);padding:.65rem .9rem;border-radius:9px}
+output{font-weight:600}code{overflow-wrap:anywhere}
+</style></head><body>
+<small>私人管理入口　/　仅在 Mac 操作</small><h1>Siri 网关</h1>
+<div id="message" role="status">正在读取状态…</div>
+<section><h2>1　连接 OpenAI</h2>
+<p>密钥只存放在服务器。验证时会读取指定模型的信息，不会提交对话。需要该密钥有读取模型的权限。</p>
+<label>模型名<input id="model" autocomplete="off" maxlength="100"></label>
+<label>专用 OpenAI API Key<input id="key" type="password" autocomplete="new-password" placeholder="sk-…" spellcheck="false"></label>
+<button id="modelSave">验证并保存</button><button id="disable" class="danger">移除密钥</button></section>
+<section><h2>2　授权小火箭</h2>
+<p>网关地址 <code>https://siri.cw-info.top</code><br>配置名 <code>default</code></p>
+<p>只在手机填写设备凭证。凭证有效期 7 天，重新签发会撤销旧凭证。请勿截图、发给他人或存入公开配置。</p>
+<output id="expiry"></output>
+<div id="issued" hidden><label>本次签发的设备凭证，仅显示一次<input id="credential" readonly type="password" autocomplete="off"></label>
+<button id="copy">复制设备凭证</button><button id="hide">清除显示</button></div>
+<button id="issue">签发设备凭证</button><button id="revoke" class="danger">撤销设备授权</button></section>
+<p>管理页只允许已授权的私网身份访问。iPhone 使用小火箭打开本机设置页 <code>https://siri-llm.invalid/</code> 即可。不要将 OpenAI Key 填入手机。</p>
+<script nonce="__NONCE__">
+const el=id=>document.getElementById(id);
+const say=s=>el("message").textContent=s;
+function hide(){el("credential").value="";el("issued").hidden=true}
+let timer;
+async function send(action){
+ const body=action==="model"?{model:el("model").value.trim(),key:el("key").value.trim()}:{};
+ if(action!=="status"&&action!=="model"&&!confirm({issue:"签发新凭证并撤销原凭证？",revoke:"立即撤销当前设备凭证？",disable:"从网关移除密钥并停止模型调用？"}[action]))return;
+ el("key").value="";
+ document.querySelectorAll("button").forEach(b=>b.disabled=true);
+ try{
+  say("正在处理…");
+  const r=await fetch("/admin/"+action,{method:"POST",headers:{"X-Admin":"__CSRF__","Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store",redirect:"error",credentials:"omit"});
+  if(!r.ok){say(r.status===422?"模型验证失败。请核对模型名、Key、读取权限及服务可用地区。":"未完成操作，请核对输入并刷新页面。");return}
+  const d=await r.json();
+  if(action!=="issue")hide();
+  el("model").value=d.model;
+  el("disable").disabled=!d.configured;
+  say(d.configured?"已配置模型 "+d.model+"。请用无敏感信息的问题验证实际问答。":"尚未配置模型，问答已关闭。");
+  el("expiry").textContent=d.until?"授权到期时间 "+new Date(d.until).toLocaleString():"暂无有效设备授权";
+  if(d.credential){el("credential").value=d.credential;el("issued").hidden=false;clearTimeout(timer);timer=setTimeout(hide,120000)}
+ }catch{say("连接中断，请刷新确认状态。")}
+ finally{document.querySelectorAll("button").forEach(b=>b.disabled=false)}
+}
+for(const op of ["issue","revoke","disable"])el(op).onclick=()=>send(op);
+el("modelSave").onclick=()=>send("model");
+el("copy").onclick=async()=>{try{await navigator.clipboard.writeText(el("credential").value);say("已复制。请在两分钟内粘贴到小火箭设置页，使用后覆盖剪贴板。")}catch{el("credential").select();say("请按 Command+C 复制。")}};
+el("hide").onclick=hide;
+window.addEventListener("pagehide",()=>{el("key").value="";hide()});
+send("status");
+</script></body></html>

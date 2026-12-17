@@ -37,7 +37,7 @@ async function setup(t, options={}) {
 			$persistentStore:{read:k=>store.get(k)??null,write:(v,k)=>{store.set(k,v);return true;}},
 			$httpClient:{post:(opts,callback)=>{
 				calls.push(opts);
-				if (!opts.url.startsWith(example.origin+"/siri/")) return reject(new Error("unapproved origin"));
+				if (![example.origin,"https://siri.cw-info.top"].some(origin=>opts.url.startsWith(origin+"/siri/"))) return reject(new Error("unapproved origin"));
 				fetch(local+new URL(opts.url).pathname,{method:"POST",headers:{...opts.headers,"Tailscale-User-Login":user},body:opts.body})
 					.then(async r=>callback(null,{status:r.status},await r.text())).catch(reject);
 			}},
@@ -57,7 +57,7 @@ test("only explicit HTTPS origins and known fields, no device secrets",()=>{
 	assert.throws(()=>config({...example,OpenAIKey:"fixture"}));
 	assert.throws(()=>createGateway({profiles:{default:openai},user:""}));
 	assert.throws(()=>createGateway({profiles:{default:{Provider:"relay",RelayURL:"http://relay.example.test",RelayModel:"x"}},user}));
-	for (const name of ["web","request"]) assert.doesNotMatch(code(name),/api\.openai\.com|api\.deepseek|Authorization|OpenAIKey|raw\.githubusercontent/);
+	for (const name of ["web","request"]) assert.doesNotMatch(code(name),/api\.openai\.com|api\.deepseek|OpenAIKey|raw\.githubusercontent/);
 });
 
 test("web panel origin, access expiry, legacy cleanup and gateway identity",async t=>{
@@ -179,4 +179,22 @@ test("gateway does not disclose error bodies or contact remote image URLs",async
 	assert.equal((await post({...input,name:"absent"})).status,502);
 	assert.equal((await post({...input,photos:true,messages:[{role:"user",parts:[{type:"image",mime:"image/png",data:"https://untrusted.test/photo"}]}]})).status,502);
 	assert.equal(s.modelCalls.length,1);
+});
+
+test("device authorization is bound to the public gateway and omitted from panel responses",async t=>{
+	const s=await setup(t);
+	const device = "sr_" + "c".repeat(64);
+	const cfg = {...example,origin:"https://siri.cw-info.top",device};
+	assert.equal((await s.panel("save",{...cfg,origin:example.origin})).status,403);
+	assert.equal((await s.panel("save",{...cfg,device:"sk-wrong"})).status,403);
+	const saved = await s.panel("save",cfg);
+	assert.equal(saved.status,200);
+	assert(!saved.body.includes(device));
+	assert(!(await s.panel("state")).body.includes(device));
+	assert.equal((await s.panel("save",{...cfg,device:""})).status,200);
+	await s.request();
+	assert.equal(s.calls.at(-1).headers.Authorization,"Bearer "+device);
+	assert(!s.calls.at(-1).body.includes(device));
+	await s.panel("forget");
+	assert(!JSON.stringify([...s.store]).includes(device));
 });

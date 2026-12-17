@@ -90,7 +90,7 @@ function temporaryMap(capacity, ttl) {
 	};
 }
 
-export function createGateway({ user, profiles, transport = fetch, historySeconds = 0, imageSeconds = 60 }) {
+export function createGateway({ user, profiles, admin = null, transport = fetch, historySeconds = 0, imageSeconds = 60 }) {
 	check(typeof user === "string" && /^[^\s,]+$/.test(user));
 	check(Number.isInteger(historySeconds) && historySeconds >= 0 && historySeconds <= 600);
 	check(Number.isInteger(imageSeconds) && imageSeconds > 0 && imageSeconds <= 60);
@@ -98,7 +98,13 @@ export function createGateway({ user, profiles, transport = fetch, historySecond
 		check(profileName.test(name));
 		return [name, profile(args)];
 	}));
-	check(models.size > 0 && models.size <= 20);
+	check((admin || models.size > 0) && models.size <= 20);
+	function update(profiles) {
+		const next = Object.entries(profiles).map(([name, args]) => [name,profile(args)]);
+		clear();
+		models.clear();
+		for (const [name,value] of next) models.set(name,value);
+	}
 	const sessions = temporaryMap(6, historySeconds * 1000);
 	const images = temporaryMap(4, imageSeconds * 1000);
 	let generation = 0;
@@ -107,7 +113,7 @@ export function createGateway({ user, profiles, transport = fetch, historySecond
 		sessions.clear();
 		images.clear();
 	}
-	async function ask(input) {
+	async function ask(input, isPublic) {
 		const { name, feature, session } = input;
 		const cfg = models.get(name);
 		check(cfg && ["chat","vision","compose"].includes(feature));
@@ -137,7 +143,7 @@ export function createGateway({ user, profiles, transport = fetch, historySecond
 			const bytes = Buffer.from(b64, "base64");
 			const {mime, ext, width, height} = inspectImage(bytes);
 			result.image = { path: "/siri/image/" + id() + "." + ext, width, height, prompt };
-			images.put(result.image.path, { mime, bytes });
+			images.put(result.image.path, { mime, bytes, isPublic });
 			result.text ||= "图片已生成";
 		}
 		check(result.text && result.text.length <= 100_000);
@@ -159,13 +165,19 @@ export function createGateway({ user, profiles, transport = fetch, historySecond
 		};
 		res.setHeader("Cache-Control","no-store");
 		res.setHeader("X-Content-Type-Options","nosniff");
-		// Trust this header only on a private loopback listener behind an authenticated proxy.
-		if (req.headers["tailscale-user-login"] !== user || req.headers.origin || req.headers["sec-fetch-site"] === "cross-site") return send(403,{ok:false});
+		const isPublic = req.headers["x-siri-public"] === "1";
+		if (admin && !isPublic && (req.url === "/" || req.url.startsWith("/admin/"))) {
+			return admin.manage(req,res,read,update).catch(() => send(500,{ok:false}));
+		}
+		// Images are 192-bit random URLs, valid for at most 60 seconds and only for this ingress.
+		const image = req.method === "GET" ? images.get(req.url) : null;
+		const allowed = isPublic ? admin && (admin.authorized(req.headers.authorization) || (image?.isPublic && admin.active()))
+			: req.headers["tailscale-user-login"] === user;
+		if (!allowed || req.headers.origin || req.headers["sec-fetch-site"] === "cross-site") return send(403,{ok:false});
 		if (Date.now() >= resetAt) { resetAt = Date.now() + 60_000; count = 0; }
 		if (++count > 60 || active >= 4) return send(429,{ok:false});
 		if (req.method === "GET") {
-			const image = images.get(req.url);
-			if (!image) return send(404,{ok:false});
+			if (!image || image.isPublic !== isPublic) return send(404,{ok:false});
 			res.writeHead(200, {"Content-Type":image.mime});
 			return res.end(image.bytes);
 		}
@@ -176,7 +188,8 @@ export function createGateway({ user, profiles, transport = fetch, historySecond
 			if (req.url === "/siri/clear") { clear(); return send(200,{ok:true}); }
 			if (req.url === "/siri/status") return send(200,{ok:true, names:[...models.keys()],historySeconds});
 			if (req.url !== "/siri/ask") return send(404,{ok:false});
-			const result = await ask(input);
+			if (!models.size) return send(503,{ok:false,code:"model_unconfigured"});
+			const result = await ask(input,isPublic);
 			const serialized = JSON.stringify(result);
 			for (const cfg of models.values()) {
 				for (const key of [cfg.key, cfg.image?.key]) if (key && key.length >= 8) check(!serialized.includes(key));

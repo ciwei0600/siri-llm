@@ -4,13 +4,17 @@ const STORE = "SiriLLM.v2.client";
 export const switches = ["chat","compose","vision","draw","history"];
 
 export function config(value) {
-	if (!value || typeof value !== "object" || Object.keys(value).some(k => !["origin","name",...switches].includes(k))) throw new Error();
+	if (!value || typeof value !== "object" || Object.keys(value).some(k => !["origin","name","device",...switches].includes(k))) throw new Error();
 	const { origin, name } = value;
 	// Exact, origin-only HTTPS. No credentials, query, URL path, IP literals or fragments.
 	if (typeof origin !== "string" || origin.length > 260 || !/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?::[1-9]\d{0,4})?$/.test(origin)) throw new Error();
 	if (/\.(invalid|localhost|qianwen\.com)(:|$)/.test(origin) || Number(origin.split(":")[2]) > 65535) throw new Error();
 	if (typeof name !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(name)) throw new Error();
 	const result = { origin, name };
+	if (value.device) {
+		if (origin !== "https://siri.cw-info.top" || typeof value.device !== "string" || !/^sr_[a-f0-9]{64}$/.test(value.device)) throw new Error();
+		result.device = value.device;
+	}
 	for (const key of switches) result[key] = value[key] === true;
 	return result;
 }
@@ -43,13 +47,13 @@ export function eraseLegacy() {
 }
 
 export function gateway(settings, action, data = {}) {
-	const { origin } = config(settings);
+	const { origin,device } = config(settings);
 	if (!["status","ask","clear"].includes(action)) throw new Error();
 	return new Promise((resolve, reject) => {
 		$httpClient.post({
 			url: origin + "/siri/" + action, timeout: action === "ask" ? 100 : 10,
 			"auto-redirect": false, redirection: false, "auto-cookie": false,
-			headers: {"Content-Type":"application/json", "X-Siri-Client":"2", Accept:"application/json"},
+			headers: {...(device && {Authorization:"Bearer " + device}), "Content-Type":"application/json", "X-Siri-Client":"2", Accept:"application/json"},
 			body: JSON.stringify(data),
 		}, (error, response, body) => {
 			try {

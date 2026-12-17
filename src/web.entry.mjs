@@ -7,7 +7,9 @@ function pageClient(token) {
 	const toggles = [...document.querySelectorAll("input[type=checkbox]")];
 	const msg = text => { el("status").textContent = text; };
 	function show(value) {
-		el("origin").value = value?.origin || "";
+		el("origin").value = value?.origin || "https://siri.cw-info.top";
+		el("device").value = "";
+		el("device").placeholder = value?.paired ? "已配置，留空沿用" : "sr_…";
 		el("name").value = value?.name || "default";
 		for (const box of toggles) box.checked = value ? value[box.id] === true : box.id === "chat";
 	}
@@ -16,6 +18,9 @@ function pageClient(token) {
 		if (op === "forget" && !confirm("清除手机上的网关设置？网关缓存按原期限过期。")) return;
 		if (op === "legacy" && !confirm("清除旧版在小火箭中记录的密钥、设置、历史、已索引图片和统计？此操作不可恢复。")) return;
 		const settings = { origin: el("origin").value.trim().replace(/\/+$/, ""), name: el("name").value.trim() };
+		const device = el("device").value.trim();
+		if (device && !/^sr_[a-f0-9]{64}$/.test(device)) return msg("请只粘贴 Mac 签发的设备凭证，不能使用 API Key。");
+		if (device) settings.device = device;
 		for (const box of toggles) settings[box.id] = box.checked;
 		if (op === "save" && !confirm("允许将已开启的 Siri 请求发送至 " + settings.origin + " ？")) return;
 		const body = op === "save" || op === "test" ? settings : {};
@@ -47,9 +52,11 @@ function panel() {
 section{background:light-dark(white,#1c252d);padding:1rem;border-radius:18px;margin-bottom:1rem}label{display:block;line-height:2.3}
 input:not([type=checkbox]){box-sizing:border-box;width:100%;border:1px solid #8998a6;padding:.65rem;border-radius:10px;font:inherit}
 input[type=checkbox]{float:right;width:1.3rem;height:1.3rem;accent-color:#007669}button{font:inherit;border:none;padding:.72rem .9rem;border-radius:12px;margin:3px;background:#007669;color:white}p,small{line-height:1.55}#legacy,#forget{background:#903839}#status{overflow-wrap:anywhere}</style>
-<h1>Siri 大模型</h1><p>小火箭 · v${__VERSION__}　仅填写自己的 HTTPS 网关，请勿输入密钥。</p>
+<h1>Siri 大模型</h1><p>小火箭 · v${__VERSION__}　仅填写自己的 HTTPS 网关，请勿输入 OpenAI Key。</p>
 <section><label>网关地址<input id="origin" type="url" placeholder="https://gateway.example.com" autocomplete="off" autocapitalize="none"></label>
-<label>服务端配置名<input id="name" value="default" maxlength="32" autocapitalize="none"></label></section>
+<label>服务端配置名<input id="name" value="default" maxlength="32" autocapitalize="none"></label>
+<label>设备凭证<input type="password" id="device" autocomplete="off" placeholder="sr_…" spellcheck="false"></label>
+<small>公网入口使用。小火箭将保存此凭证，可在 Mac 管理页撤销。</small></section>
 <section>${switches.map((s,i)=>'<label><input type="checkbox" id="'+s+'">'+labels[i]+'</label>').join("")}
 <small>关闭后本地拦截。续聊还需要网关开启，最多保留十分钟。绘图暂存不超过一分钟。</small></section>
 <button id="test">检查网关</button><button id="save">验证并保存</button><p role="status" id="status"></p>
@@ -60,7 +67,11 @@ input[type=checkbox]{float:right;width:1.3rem;height:1.3rem;accent-color:#007669
 		"X-Frame-Options":"DENY",
 	});
 }
-const json = (message, value) => finish(200,JSON.stringify({message,value}),"application/json");
+function json(message, value) {
+	const visible = value ? {origin:value.origin,name:value.name,paired:Boolean(value.device)} : null;
+	if (visible) for (const key of switches) visible[key] = value[key];
+	return finish(200,JSON.stringify({message,value:visible}),"application/json");
+}
 async function route() {
 	const {url,method,headers,body} = $request;
 	if (url === PANEL+"/" && method === "GET") return panel();
@@ -76,7 +87,10 @@ async function route() {
 	if (op === "clear") { await gateway(current(),"clear"); return json("已清除网关缓存。"); }
 	if (!["save","test"].includes(op)) throw new Error();
 	const value = config(JSON.parse(body));
+	const prev = current();
+	if (prev?.device && !value.device && value.origin === prev.origin) value.device = prev.device;
 	const status = await gateway(value,"status");
+	if (Array.isArray(status.names) && !status.names.length) return json("授权已验证，请在 Mac 管理页先配置模型。",prev);
 	if (!Array.isArray(status.names) || !status.names.includes(value.name)) throw new Error();
 	if (op === "save") save(value);
 	return json((op === "save" ? "已保存。" : "网关可用，未调用模型。") + " 续聊时限 " + Number(status.historySeconds) + " 秒。",value);

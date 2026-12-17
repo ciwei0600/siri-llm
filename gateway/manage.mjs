@@ -1,0 +1,100 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const hash = value => createHash("sha256").update(value).digest();
+const equal = (a,b) => typeof a === "string" && timingSafeEqual(hash(a),hash(b));
+const adminPage = readFileSync(new URL("./manage.html",import.meta.url),"utf8");
+const modelPattern = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/;
+const week = 7 * 86400_000;
+
+// For a dedicated single-user deployment only. The admin host is served exclusively
+// through Tailscale Serve. Client-supplied identity headers are removed at public ingress.
+export function management({directory, origin, user, transport = fetch, now = Date.now}) {
+	if (!directory || new URL(origin).origin !== origin || !origin.startsWith("https://") || !user) throw new Error();
+	const csrf = randomBytes(32).toString("hex");
+	const load = name => existsSync(join(directory,name)) ? JSON.parse(readFileSync(join(directory,name),"utf8")) : null;
+	function write(name,data) {
+		const tmp = join(directory, name+"."+randomBytes(8).toString("hex"));
+		writeFileSync(tmp,JSON.stringify(data),{mode:0o600,flag:"wx",flush:true});
+		renameSync(tmp,join(directory,name));
+	}
+	let provider = load("provider.json");
+	let device = load("device.json");
+	const profiles = () => provider ? {default:provider} : {};
+	const active = () => Boolean(device && device.until > now());
+	function authorized(header) {
+		return active() && typeof header === "string" && /^Bearer sr_[a-f0-9]{64}$/.test(header)
+			&& timingSafeEqual(hash(header.slice(7)),Buffer.from(device.digest,"hex"));
+	}
+	function status() {
+		return {configured:Boolean(provider), model:provider?.OpenAIModel || "gpt-5-mini",
+			until:active()?device.until:0, gateway:"https://siri.cw-info.top"};
+	}
+	let busy = false;
+	async function manage(req,res,read,update) {
+		const send = (code,value) => {
+			res.writeHead(code,{"Content-Type":"application/json; charset=utf-8"});
+			res.end(JSON.stringify(value));
+		};
+		if (req.headers["x-siri-public"] || req.headers["tailscale-user-login"] !== user || req.headers.host !== new URL(origin).host)
+			return send(403,{ok:false});
+		if (req.method === "GET" && req.url === "/") {
+			const nonce = randomBytes(24).toString("hex");
+			res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"no-referrer",
+				"Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'",
+				"X-Frame-Options":"DENY"});
+			return res.end(adminPage.replaceAll("__NONCE__",nonce).replace("__CSRF__",csrf));
+		}
+		if (req.method !== "POST" || req.headers.origin !== origin || !equal(req.headers["x-admin"],csrf)
+			|| req.headers["content-type"] !== "application/json") return send(403,{ok:false});
+		if (busy) return send(409,{ok:false});
+		busy = true;
+		try {
+			const body = JSON.parse(await read(req,4096));
+			let credential;
+			switch(req.url) {
+				case "/admin/status": break;
+				case "/admin/model": {
+					const {key,model} = body;
+					if (typeof key !== "string" || !/^sk-[a-zA-Z0-9_-]{20,500}$/.test(key) || typeof model !== "string" || !modelPattern.test(model) || model.startsWith("sk-"))
+						return send(400,{ok:false});
+					// Validate access without sending prompts or running a billable completion.
+					const response = await transport("https://api.openai.com/v1/models/"+encodeURIComponent(model),
+						{headers:{Authorization:"Bearer "+key},redirect:"error",signal:AbortSignal.timeout(12000)});
+					if (!response.ok || (await response.json()).id !== model) {
+						await response.body?.cancel().catch(()=>{});
+						return send(422,{ok:false});
+					}
+					const next = {Provider:"openai",OpenAIKey:key,OpenAIModel:model};
+					write("provider.json",next);
+					provider = next;
+					update(profiles());
+					break;
+				}
+				case "/admin/issue": {
+					credential = "sr_"+randomBytes(32).toString("hex");
+					const next = {digest:hash(credential).toString("hex"),until:now()+week};
+					write("device.json",next);
+					device = next;
+					update(profiles());
+					break;
+				}
+				case "/admin/revoke":
+					write("device.json",null);
+					device = null;
+					update(profiles());
+					break;
+				case "/admin/disable":
+					write("provider.json",null);
+					provider = null;
+					update({});
+					break;
+				default: return send(404,{ok:false});
+			}
+			return send(200,{...status(),credential});
+		} catch { return send(502,{ok:false}); }
+		finally { busy = false; }
+	}
+	return { profiles, authorized, manage, active };
+}
