@@ -1,4 +1,4 @@
-# Shadowrocket setup · v2.4.1
+# Shadowrocket setup · v2.5.0
 
 Chat and vision answers start with the model reported by the API for that response, such as `ChatGPT · GPT-6.3 Astra`. Missing, malformed or conflicting model IDs leave the answer unlabelled. The system footer stays unchanged. Paired v2.3.0 clients receive the heading as soon as the gateway is upgraded.
 
@@ -9,7 +9,7 @@ An iPhone using the public HTTPS endpoint needs only Shadowrocket. Administratio
 3. The [wizard](https://siri.cw-info.top/setup) checks the local settings page on arrival and on returning to Safari. You can open it before generating the QR code. Follow its illustrated steps to enable the module, install and trust only your own local certificate, then reconnect. Keep the gateway outside the decryption list.
 4. Once a compatible panel responds, the wizard skips these steps. An invitation opens local confirmation automatically. Confirming replaces the previous device credential and enables only chat. Device access lasts until revoked or replaced. Revoke it immediately if the phone or credential is lost. Generate a new invitation if the link expires or the page is refreshed. The public setup page alone cannot authorize a device.
 
-Shadowrocket stores the device credential locally. Avoid untrusted scripts. Revoke access from the Mac if lost. Chat is enabled by default. The managed instance has no drawing profile and disables history. Traffic may follow the original system path when the script does not run.
+Shadowrocket stores the device credential locally. Avoid untrusted scripts. Revoke access from the Mac if lost. Chat is enabled by default. History is disabled by default. Managed drawing requires SIRI_IMAGE_MODEL=gpt-image-2.6-flare, Images request permission and the phone drawing switch. Explicit commands such as “Draw a red apple” send the current text directly to the image model for one separately billed low-quality image. Traffic may follow the original system path when the script does not run.
 
 For a private-only deployment, omit `SIRI_ADMIN_ORIGIN`, set `SIRI_ACCESS_USER`, `OPENAI_API_KEY` and `SIRI_MODEL` on the server and run `npm start` with Node.js 22.12+. Use an authenticated identity proxy reachable by the phone and leave the device credential blank. See [full setup and limitations](USAGE.md).
 
